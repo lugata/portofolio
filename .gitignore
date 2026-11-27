@@ -1,6 +1,40 @@
-/target
-/.env
+# Rust & Cargo
+/target/
 **/*.rs.bk
 *.pdb
-Cargo.lock
 
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+storage/private/certs/*
+!storage/private/certs/.gitkeep
+
+# Runtime Uploaded Media
+storage/public/images/*
+!storage/public/images/.gitkeep
+
+# Local Tooling, Browser Profile & Scratch
+.tmp_cdp_drawer/
+.tmp_*/
+${workspace.path}/
+.code-review-graph/
+*.log
+*.db
+*.db-shm
+*.db-wal
+
+# Large Local Reference Videos
+*.mp4
+*.mov
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
