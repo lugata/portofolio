@@ -203,12 +203,15 @@
 
     async function loadLiveProjects() {
         try {
-            const res = await nativeFetch(`${SB_URL}/rest/v1/portfolio_projects?is_published=eq.true&order=id.asc`, {
-                headers: sbHeaders(null),
-            });
-            if (res.ok) {
-                const rows = await res.json();
-                if (Array.isArray(rows) && rows.length > 0) {
+            const [projRes, snap] = await Promise.all([
+                nativeFetch(`${SB_URL}/rest/v1/portfolio_projects?is_published=eq.true&order=id.asc`, {
+                    headers: sbHeaders(null),
+                }),
+                loadStateSnapshot(),
+            ]);
+            if (projRes.ok) {
+                const rows = await projRes.json();
+                if (Array.isArray(rows) && (rows.length > 0 || snap.projects_seeded === true)) {
                     return rows.map(mapProjectRow);
                 }
             }
@@ -221,28 +224,44 @@
         const res = await nativeFetch(`${SB_URL}/rest/v1/portfolio_projects?select=id&limit=1`, {
             headers: sbHeaders(token),
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+            throw new Error(`Supabase project check failed (${res.status}): ${await res.text()}`);
+        }
         const existing = await res.json();
-        if (Array.isArray(existing) && existing.length > 0) return;
+        const snap = await loadStateSnapshot();
+        if (Array.isArray(existing) && existing.length > 0) {
+            if (!snap.projects_seeded) {
+                snap.projects_seeded = true;
+                await saveStateSnapshot(snap, token);
+            }
+            return;
+        }
+        if (snap.projects_seeded === true) return;
 
         const seed = await fetchStaticJson('/api/projects');
-        if (!Array.isArray(seed) || !seed.length) return;
-        const rows = seed.map((p) => ({
-            id: Number(p.id),
-            title: String(p.title || ''),
-            description: String(p.description || ''),
-            tech_stack: Array.isArray(p.tech_stack) ? p.tech_stack : [],
-            image_url: String(p.image_url || ''),
-            is_published: true,
-        }));
-        await nativeFetch(`${SB_URL}/rest/v1/portfolio_projects?on_conflict=id`, {
-            method: 'POST',
-            headers: sbHeaders(token, {
-                'Content-Type': 'application/json',
-                Prefer: 'resolution=merge-duplicates',
-            }),
-            body: JSON.stringify(rows),
-        });
+        if (Array.isArray(seed) && seed.length) {
+            const rows = seed.map((p) => ({
+                id: Number(p.id),
+                title: String(p.title || ''),
+                description: String(p.description || ''),
+                tech_stack: Array.isArray(p.tech_stack) ? p.tech_stack : [],
+                image_url: String(p.image_url || ''),
+                is_published: true,
+            }));
+            const insRes = await nativeFetch(`${SB_URL}/rest/v1/portfolio_projects?on_conflict=id`, {
+                method: 'POST',
+                headers: sbHeaders(token, {
+                    'Content-Type': 'application/json',
+                    Prefer: 'resolution=merge-duplicates',
+                }),
+                body: JSON.stringify(rows),
+            });
+            if (!insRes.ok) {
+                throw new Error(`Supabase project seed failed (${insRes.status}): ${await insRes.text()}`);
+            }
+        }
+        snap.projects_seeded = true;
+        await saveStateSnapshot(snap, token);
     }
 
     function sanitizeMediaUrl(raw) {
@@ -726,7 +745,11 @@
         }
 
         if (route === '/api/projects' && method === 'POST') {
-            await ensureSeededProjects(token);
+            try {
+                await ensureSeededProjects(token);
+            } catch (err) {
+                return jsonRes({ error: String(err?.message || err) }, 500);
+            }
             const payload = bodyJson();
             const title = String(payload.title || '').trim();
             const description = String(payload.description || '').trim();
@@ -735,17 +758,31 @@
                 ? payload.tech_stack.map((s) => String(s).trim()).filter(Boolean).slice(0, 12)
                 : ['Fullstack'];
             const image_url = sanitizeMediaUrl(payload.image_url);
+            const topRes = await nativeFetch(`${SB_URL}/rest/v1/portfolio_projects?select=id&order=id.desc&limit=1`, {
+                headers: sbHeaders(token),
+            });
+            if (!topRes.ok) return jsonRes({ error: await topRes.text() }, topRes.status);
+            const topRows = await topRes.json();
+            const nextId = Number(topRows[0]?.id || 0) + 1;
+
             const res = await nativeFetch(`${SB_URL}/rest/v1/portfolio_projects`, {
                 method: 'POST',
                 headers: sbHeaders(token, { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
-                body: JSON.stringify([{ title, description, tech_stack: stack, image_url, is_published: true }]),
+                body: JSON.stringify([{ id: nextId, title, description, tech_stack: stack, image_url, is_published: true }]),
             });
+            if (!res.ok) return jsonRes({ error: await res.text() }, res.status);
             const rows = await res.json();
-            return jsonRes(mapProjectRow(rows[0] || { title, description, tech_stack: stack, image_url }), 201);
+            const created = mapProjectRow(rows[0] || { id: nextId, title, description, tech_stack: stack, image_url });
+            loadLiveProjects().then(syncProjectsDom).catch(() => {});
+            return jsonRes(created, 201);
         }
 
         if (projMatch && method === 'PUT') {
-            await ensureSeededProjects(token);
+            try {
+                await ensureSeededProjects(token);
+            } catch (err) {
+                return jsonRes({ error: String(err?.message || err) }, 500);
+            }
             const id = Number(projMatch[1]);
             const payload = bodyJson();
             const patch = {};
@@ -758,18 +795,31 @@
                 headers: sbHeaders(token, { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
                 body: JSON.stringify(patch),
             });
+            if (!res.ok) return jsonRes({ error: await res.text() }, res.status);
             const rows = await res.json();
             if (!Array.isArray(rows) || !rows.length) return jsonRes({ error: 'Not found' }, 404);
-            return jsonRes(mapProjectRow(rows[0]));
+            const updated = mapProjectRow(rows[0]);
+            loadLiveProjects().then(syncProjectsDom).catch(() => {});
+            return jsonRes(updated);
         }
 
         if (projMatch && method === 'DELETE') {
-            await ensureSeededProjects(token);
+            try {
+                await ensureSeededProjects(token);
+            } catch (err) {
+                return jsonRes({ error: String(err?.message || err) }, 500);
+            }
             const id = Number(projMatch[1]);
-            await nativeFetch(`${SB_URL}/rest/v1/portfolio_projects?id=eq.${id}`, {
+            const delRes = await nativeFetch(`${SB_URL}/rest/v1/portfolio_projects?id=eq.${id}`, {
                 method: 'DELETE',
-                headers: sbHeaders(token),
+                headers: sbHeaders(token, { Prefer: 'return=representation' }),
             });
+            if (!delRes.ok) return jsonRes({ error: await delRes.text() }, delRes.status);
+            const deletedRows = await delRes.json();
+            if (!Array.isArray(deletedRows) || !deletedRows.length) {
+                return jsonRes({ error: 'Project not found or permission denied.' }, 404);
+            }
+            loadLiveProjects().then(syncProjectsDom).catch(() => {});
             return jsonRes({ deleted: true, id });
         }
 
@@ -879,6 +929,176 @@
         };
     }
 
+    function escapeAttrText(val) {
+        return String(val || '')
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    function buildManageRowElement(p) {
+        const id = Number(p.id);
+        const padId = String(id).padStart(2, '0');
+        const stackCsv = (p.tech_stack || []).join(', ');
+        const domain = String(p.domain || 'ops').toUpperCase();
+        const imgUrl = String(p.image_url || '').trim();
+        const thumbCls = imgUrl ? 'block' : 'hidden';
+
+        const wrap = document.createElement('div');
+        wrap.id = `manage-project-row-${id}`;
+        wrap.className = 'rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#111114] px-4 py-3 space-y-3';
+        wrap.innerHTML = `
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="min-w-0 flex items-center gap-3">
+                    <img data-project-img="${id}" src="${escapeAttrText(imgUrl)}" alt="${escapeAttrText(p.title)}" class="${thumbCls} w-10 h-10 rounded-lg object-cover border border-black/10 dark:border-white/10 shrink-0">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-mono text-[11px] text-neutral-400">#${padId}</span>
+                            <h4 data-project-row-title="${id}" class="text-xs font-bold text-neutral-950 dark:text-white truncate">${escapeAttrText(p.title)}</h4>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-black/[0.05] dark:bg-white/[0.08]">${escapeAttrText(domain)}</span>
+                        </div>
+                        <p data-project-row-desc="${id}" class="text-[11px] text-neutral-600 dark:text-neutral-400 truncate mt-0.5">${escapeAttrText(p.description)}</p>
+                        <p data-project-row-stack="${id}" class="text-[10px] font-mono text-neutral-500 truncate mt-0.5">${escapeAttrText(stackCsv)}</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+                    <button type="button" onclick="toggleEditProjectRow(${id})" class="px-2.5 py-1 rounded-full border border-black/15 dark:border-white/15 text-[10px] font-mono hover:opacity-75 cursor-pointer">Edit</button>
+                    <label class="px-2.5 py-1 rounded-full bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 text-[10px] font-mono cursor-pointer hover:opacity-85">
+                        Upload
+                        <input type="file" accept="image/*" class="hidden" onchange="uploadStudioImage(event, 'project-${id}')">
+                    </label>
+                    <button type="button" onclick="promptProjectImageUrl(${id})" class="px-2.5 py-1 rounded-full border border-black/15 dark:border-white/15 text-[10px] font-mono hover:opacity-75 cursor-pointer">URL</button>
+                    <a href="${apiUrl(`/api/projects/${id}`)}" class="px-2.5 py-1 rounded-full border border-black/15 dark:border-white/15 text-[10px] font-mono no-underline hover:opacity-75">JSON</a>
+                    <button type="button" onclick="deleteProjectFromDb(${id})" class="px-2.5 py-1 rounded-full border border-red-500/30 text-red-600 dark:text-red-400 text-[10px] font-mono hover:bg-red-500/10 cursor-pointer">Delete</button>
+                </div>
+            </div>
+            <form id="edit-project-form-${id}" onsubmit="saveProjectEditToDb(event, ${id})" class="hidden pt-3 border-t border-black/10 dark:border-white/10 grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs">
+                <input id="edit-proj-title-${id}" type="text" value="${escapeAttrText(p.title)}" placeholder="Title" required class="sm:col-span-4 w-full rounded-xl bg-white dark:bg-[#111114] border border-black/15 dark:border-white/15 px-3 py-1.5 text-xs text-neutral-950 dark:text-white focus:outline-none focus:border-neutral-950 dark:focus:border-white transition-colors">
+                <input id="edit-proj-stack-${id}" type="text" value="${escapeAttrText(stackCsv)}" placeholder="Stack (comma-separated)" required class="sm:col-span-4 w-full rounded-xl bg-white dark:bg-[#111114] border border-black/15 dark:border-white/15 px-3 py-1.5 text-xs text-neutral-950 dark:text-white focus:outline-none focus:border-neutral-950 dark:focus:border-white transition-colors font-mono">
+                <div class="sm:col-span-4 flex items-center justify-end gap-1.5">
+                    <button type="submit" class="px-3 py-1.5 rounded-full bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 text-[11px] font-semibold cursor-pointer hover:opacity-85">Save Text</button>
+                    <button type="button" onclick="toggleEditProjectRow(${id})" class="px-3 py-1.5 rounded-full border border-black/15 dark:border-white/15 text-[11px] cursor-pointer">Cancel</button>
+                </div>
+                <textarea id="edit-proj-desc-${id}" rows="2" placeholder="Description" required class="sm:col-span-12 w-full rounded-xl bg-white dark:bg-[#111114] border border-black/15 dark:border-white/15 px-3 py-1.5 text-xs text-neutral-950 dark:text-white focus:outline-none focus:border-neutral-950 dark:focus:border-white transition-colors">${escapeAttrText(p.description)}</textarea>
+            </form>
+        `;
+        return wrap;
+    }
+
+    function buildPublicArchiveRowElement(p) {
+        const id = Number(p.id);
+        const padId = String(id).padStart(2, '0');
+        const imgUrl = String(p.image_url || '').trim();
+        const thumbCls = imgUrl ? 'block' : 'hidden';
+        const tagsHtml = (p.tech_stack || []).slice(0, 3)
+            .map((tech) => `<span class="px-2 py-0.5 rounded-md text-[10px] font-mono bg-black/[0.05] dark:bg-white/[0.07] text-neutral-700 dark:text-neutral-300">${escapeAttrText(tech)}</span>`)
+            .join('');
+
+        const article = document.createElement('article');
+        article.id = `project-${id}`;
+        article.dataset.projectCard = String(id);
+        article.dataset.projectDomain = String(p.domain || 'ops');
+        article.className = 'group border-b border-black/10 dark:border-white/10 py-4 transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.025] px-2 -mx-2 rounded-xl';
+        article.innerHTML = `
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="min-w-0 flex items-center gap-3.5">
+                    <span class="font-mono text-[11px] text-neutral-400 dark:text-neutral-500 shrink-0">${padId}</span>
+                    <img data-project-img="${id}" src="${escapeAttrText(imgUrl)}" alt="${escapeAttrText(p.title)}" loading="lazy" class="${thumbCls} w-10 h-10 rounded-lg object-cover border border-black/10 dark:border-white/10 shrink-0">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2.5 flex-wrap">
+                            <h3 class="text-base font-bold tracking-[-0.02em] text-neutral-950 dark:text-white leading-snug">${escapeAttrText(p.title)}</h3>
+                            <span class="text-[10px] font-mono text-neutral-500 dark:text-neutral-400">${escapeAttrText(String(p.domain || 'ops').toUpperCase())}</span>
+                        </div>
+                        <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-0.5 leading-relaxed">${escapeAttrText(p.description)}</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2.5 flex-wrap sm:flex-nowrap shrink-0 pl-7 sm:pl-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">${tagsHtml}</div>
+                    <button type="button" data-inline-inspect="1" onclick="return inspectProject(event, ${id}, true)" aria-expanded="false" aria-controls="project-spec-${id}" class="px-3 py-1 rounded-full border border-black/15 dark:border-white/15 text-[11px] font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-950 hover:text-white dark:hover:bg-white dark:hover:text-neutral-950 transition-colors cursor-pointer">
+                        <span class="project-action-label" data-copy="projects.row_action">Spec</span>
+                    </button>
+                </div>
+            </div>
+            <div id="project-spec-${id}" class="hidden mt-3.5 pl-0 sm:pl-7 select-text">
+                <div class="flex items-center justify-between text-[11px] font-mono text-neutral-500 dark:text-neutral-400 mb-1.5">
+                    <span>GET /api/projects/${id}</span>
+                    <a href="${apiUrl(`/api/projects/${id}`)}" class="underline underline-offset-2 hover:text-neutral-950 dark:hover:text-white">Raw JSON &nearr;</a>
+                </div>
+                <pre id="project-spec-json-${id}" class="text-[11px] font-mono leading-relaxed p-3 rounded-xl bg-black/[0.04] dark:bg-white/[0.05] text-neutral-800 dark:text-neutral-200 overflow-x-auto whitespace-pre-wrap break-words">Loading live spec...</pre>
+            </div>
+        `;
+        return article;
+    }
+
+    function syncProjectsDom(list) {
+        if (!Array.isArray(list)) return;
+        const liveIds = new Set(list.map((p) => String(p.id)));
+
+        const manageList = document.getElementById('manage-projects-list');
+        if (manageList) {
+            manageList.querySelectorAll('[id^="manage-project-row-"]').forEach((row) => {
+                const rid = row.id.replace('manage-project-row-', '');
+                if (!liveIds.has(rid)) row.remove();
+            });
+            const heading = manageList.parentElement?.querySelector('h2');
+            if (heading) heading.textContent = `Structured Projects (${list.length})`;
+        }
+
+        document.querySelectorAll('[data-project-card]').forEach((card) => {
+            if (!liveIds.has(String(card.dataset.projectCard || ''))) {
+                card.remove();
+            }
+        });
+
+        const archiveContainer = document.querySelector('[data-archive-section] > div:last-child');
+        const catalogContainer = document.querySelector('[data-projects-page] .grid');
+        const publicTarget = archiveContainer || catalogContainer;
+
+        list.forEach((p) => {
+            const id = String(p.id);
+            const t = document.querySelector(`[data-project-row-title="${id}"]`);
+            const d = document.querySelector(`[data-project-row-desc="${id}"]`);
+            const s = document.querySelector(`[data-project-row-stack="${id}"]`);
+            if (t) t.textContent = p.title;
+            if (d) d.textContent = p.description;
+            if (s) s.textContent = (p.tech_stack || []).join(', ');
+            const et = document.getElementById(`edit-proj-title-${id}`);
+            const ed = document.getElementById(`edit-proj-desc-${id}`);
+            const es = document.getElementById(`edit-proj-stack-${id}`);
+            if (et) et.value = p.title;
+            if (ed) ed.value = p.description;
+            if (es) es.value = (p.tech_stack || []).join(', ');
+
+            if (manageList && !document.getElementById(`manage-project-row-${id}`)) {
+                manageList.appendChild(buildManageRowElement(p));
+            }
+
+            const existingCards = document.querySelectorAll(`[data-project-card="${id}"]`);
+            if (existingCards.length) {
+                existingCards.forEach((card) => {
+                    const cardTitle = card.querySelector('h3, h4');
+                    const cardDesc = card.querySelector('p');
+                    if (cardTitle) cardTitle.textContent = p.title;
+                    if (cardDesc) cardDesc.textContent = p.description;
+                });
+            } else if (publicTarget) {
+                publicTarget.appendChild(buildPublicArchiveRowElement(p));
+            }
+        });
+
+        const sel = document.getElementById('drawer-project-id');
+        if (sel) {
+            sel.replaceChildren();
+            list.forEach((p) => {
+                const opt = document.createElement('option');
+                opt.value = String(p.id);
+                opt.textContent = `#${String(p.id).padStart(2, '0')} ${p.title}`;
+                sel.appendChild(opt);
+            });
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         const manageHost = document.querySelector('[data-manage-page]');
         const tpl = document.getElementById('static-manage-studio-tpl');
@@ -895,28 +1115,11 @@
             adaptManageLoginForm();
         }
 
-        // Hydrate live GA4 tag and edited project rows on public/manage pages
+        // Hydrate live GA4 tag and edited/deleted/created project rows on public & manage pages
         loadStateSnapshot().then((snap) => {
             injectGaTagIfMissing(snap.texts?.['analytics.ga_measurement_id']);
         }).catch(() => {});
 
-        if (manageHost) {
-            loadLiveProjects().then((list) => {
-                list.forEach((p) => {
-                    const t = document.querySelector(`[data-project-row-title="${p.id}"]`);
-                    const d = document.querySelector(`[data-project-row-desc="${p.id}"]`);
-                    const s = document.querySelector(`[data-project-row-stack="${p.id}"]`);
-                    if (t) t.textContent = p.title;
-                    if (d) d.textContent = p.description;
-                    if (s) s.textContent = (p.tech_stack || []).join(', ');
-                    const et = document.getElementById(`edit-proj-title-${p.id}`);
-                    const ed = document.getElementById(`edit-proj-desc-${p.id}`);
-                    const es = document.getElementById(`edit-proj-stack-${p.id}`);
-                    if (et) et.value = p.title;
-                    if (ed) ed.value = p.description;
-                    if (es) es.value = (p.tech_stack || []).join(', ');
-                });
-            }).catch(() => {});
-        }
+        loadLiveProjects().then(syncProjectsDom).catch(() => {});
     });
 })();
