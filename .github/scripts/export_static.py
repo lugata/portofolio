@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Static site exporter for portfolio-api (zero-database GitHub Pages build)."""
+"""Static site exporter for portfolio-api (zero-database GitHub Pages + optional Supabase build)."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import urllib.request
 from pathlib import Path
+
+THEME_BOOT_END = "}catch(_){document.documentElement.classList.add('dark');}</script>"
 
 
 def normalize_base_path(raw: str) -> str:
@@ -20,9 +23,18 @@ def normalize_base_path(raw: str) -> str:
     return cleaned.rstrip("/")
 
 
-def fetch_bytes(base_url: str, route: str, accept: str | None = None) -> bytes:
+def fetch_bytes(
+    base_url: str,
+    route: str,
+    accept: str | None = None,
+    cookie: str | None = None,
+) -> bytes:
     url = base_url.rstrip("/") + route
-    headers = {"Accept": accept} if accept else {}
+    headers: dict[str, str] = {}
+    if accept:
+        headers["Accept"] = accept
+    if cookie:
+        headers["Cookie"] = cookie
     req = urllib.request.Request(url, headers=headers, method="GET")
     with urllib.request.urlopen(req, timeout=15) as resp:
         if resp.status != 200:
@@ -30,17 +42,64 @@ def fetch_bytes(base_url: str, route: str, accept: str | None = None) -> bytes:
         return resp.read()
 
 
+def login_local_root(base_url: str) -> str:
+    username = os.environ.get("ROOT_USERNAME", "root")
+    password = os.environ.get("ROOT_PASSWORD", "root2026")
+    payload = json.dumps({"username": username, "password": password}).encode("utf-8")
+    req = urllib.request.Request(
+        base_url.rstrip("/") + "/api/auth/login",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"POST /api/auth/login failed with HTTP {resp.status}")
+        for raw_cookie in resp.headers.get_all("Set-Cookie", []):
+            pair = raw_cookie.split(";", 1)[0].strip()
+            if pair.startswith("lugata_root_session="):
+                return pair
+    raise RuntimeError("Missing lugata_root_session cookie from local /api/auth/login")
+
+
 def write_bytes(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
 
 
-def rewrite_html(html: str, bp: str) -> str:
-    # Disable backend analytics beacons in static export while keeping optional GA4 gtag intact.
-    html = html.replace(
-        "function sendPayload(payload, preferBeacon) {",
-        "function sendPayload(payload, preferBeacon) { return;",
-    )
+def rewrite_html(
+    html: str,
+    bp: str,
+    supabase_url: str = "",
+    supabase_anon_key: str = "",
+    inject_head: bool = True,
+) -> str:
+    has_supabase = bool(supabase_url.strip() and supabase_anon_key.strip())
+    if not has_supabase:
+        # Disable backend analytics beacons in static-only export while keeping optional GA4 gtag intact.
+        html = html.replace(
+            "function sendPayload(payload, preferBeacon) {",
+            "function sendPayload(payload, preferBeacon) { return;",
+        )
+
+    if inject_head:
+        cfg_json = json.dumps(
+            {
+                "url": supabase_url.strip().rstrip("/"),
+                "anonKey": supabase_anon_key.strip(),
+                "basePath": bp,
+            },
+            ensure_ascii=False,
+        ).replace("</", "<\\/")
+        bridge_src = f"{bp}/static/supabase-bridge.js" if bp else "/static/supabase-bridge.js"
+        bridge_tags = (
+            f"<script>window.__LUGATA_SUPABASE__={cfg_json};</script>"
+            f'<script src="{bridge_src}"></script>'
+        )
+        if THEME_BOOT_END in html:
+            html = html.replace(THEME_BOOT_END, THEME_BOOT_END + "\n" + bridge_tags, 1)
+        else:
+            html = html.replace("</head>", bridge_tags + "\n</head>", 1)
 
     if not bp:
         return html
@@ -66,6 +125,9 @@ def rewrite_html(html: str, bp: str) -> str:
         ("fetch(`/api/", f"fetch(`{bp}/api/"),
         ("'/assets/images/", f"'{bp}/assets/images/"),
         ("pathname.startsWith('/projects')", f"pathname.startsWith('{bp}/projects')"),
+        ("pathname.startsWith('/manage')", f"pathname.startsWith('{bp}/manage')"),
+        ("window.location.href = '/manage';", f"window.location.href = '{bp}/manage/';"),
+        ("window.location.href = '/';", f"window.location.href = '{bp}/';"),
     )
     for old, new in js_replacements:
         html = html.replace(old, new)
@@ -113,22 +175,75 @@ def rewrite_ask_context(raw: bytes, bp: str) -> bytes:
     return json.dumps(data, ensure_ascii=False).encode("utf-8")
 
 
-def export_site(base_url: str, base_path: str, out_dir: Path, public_dir: Path) -> None:
+def extract_manage_inner(authed_html: str) -> str:
+    match = re.search(
+        r'<div data-manage-page="">(.*?)</div>\s*</main>',
+        authed_html,
+        flags=re.DOTALL,
+    )
+    if not match:
+        raise RuntimeError("Failed to locate <div data-manage-page=\"\"> in authenticated /manage HTML")
+    return match.group(1)
+
+
+def export_site(
+    base_url: str,
+    base_path: str,
+    out_dir: Path,
+    public_dir: Path,
+    supabase_url: str = "",
+    supabase_anon_key: str = "",
+) -> None:
     bp = normalize_base_path(base_path)
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. HTML pages
-    home_html = rewrite_html(fetch_bytes(base_url, "/", accept="text/html").decode("utf-8"), bp)
+    home_html = rewrite_html(
+        fetch_bytes(base_url, "/", accept="text/html").decode("utf-8"),
+        bp,
+        supabase_url=supabase_url,
+        supabase_anon_key=supabase_anon_key,
+    )
     write_bytes(out_dir / "index.html", home_html.encode("utf-8"))
     write_bytes(out_dir / "404.html", home_html.encode("utf-8"))
 
     projects_html = rewrite_html(
         fetch_bytes(base_url, "/projects", accept="text/html").decode("utf-8"),
         bp,
+        supabase_url=supabase_url,
+        supabase_anon_key=supabase_anon_key,
     )
     write_bytes(out_dir / "projects" / "index.html", projects_html.encode("utf-8"))
+
+    # Export /manage login gate + embedded <template id="static-manage-studio-tpl">
+    manage_gate_html = rewrite_html(
+        fetch_bytes(base_url, "/manage", accept="text/html").decode("utf-8"),
+        bp,
+        supabase_url=supabase_url,
+        supabase_anon_key=supabase_anon_key,
+    )
+    session_cookie = login_local_root(base_url)
+    authed_manage_html = fetch_bytes(
+        base_url,
+        "/manage",
+        accept="text/html",
+        cookie=session_cookie,
+    ).decode("utf-8")
+    manage_inner = rewrite_html(
+        extract_manage_inner(authed_manage_html),
+        bp,
+        supabase_url=supabase_url,
+        supabase_anon_key=supabase_anon_key,
+        inject_head=False,
+    )
+    manage_page = manage_gate_html.replace(
+        "</body>",
+        f'<template id="static-manage-studio-tpl">{manage_inner}</template></body>',
+        1,
+    )
+    write_bytes(out_dir / "manage" / "index.html", manage_page.encode("utf-8"))
 
     # 2. Markdown, robots, and default portrait asset
     index_md = fetch_bytes(base_url, "/index.md", accept="text/markdown")
@@ -167,9 +282,11 @@ def export_site(base_url: str, base_path: str, out_dir: Path, public_dir: Path) 
         raw = fetch_bytes(base_url, endpoint, accept="application/json")
         write_bytes(out_dir / rel, rewrite_json_bytes(raw, bp))
 
-    # 4. Copy public/ -> dist/static/
+    # 4. Copy public/ -> dist/static/ + supabase-bridge.js
     if public_dir.exists():
         shutil.copytree(public_dir, out_dir / "static", dirs_exist_ok=True)
+    bridge_src = Path(__file__).resolve().parent / "supabase_bridge.js"
+    write_bytes(out_dir / "static" / "supabase-bridge.js", bridge_src.read_bytes())
 
     # 5. Disable Jekyll on GitHub Pages
     write_bytes(out_dir / ".nojekyll", b"")
@@ -181,6 +298,8 @@ def main() -> None:
     parser.add_argument("--base-path", default="")
     parser.add_argument("--out", default="dist")
     parser.add_argument("--public-dir", default="public")
+    parser.add_argument("--supabase-url", default="")
+    parser.add_argument("--supabase-anon-key", default="")
     args = parser.parse_args()
 
     export_site(
@@ -188,6 +307,8 @@ def main() -> None:
         base_path=args.base_path,
         out_dir=Path(args.out),
         public_dir=Path(args.public_dir),
+        supabase_url=args.supabase_url,
+        supabase_anon_key=args.supabase_anon_key,
     )
 
 

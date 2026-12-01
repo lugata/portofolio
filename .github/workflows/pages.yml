@@ -48,6 +48,8 @@ jobs:
         env:
           PAGES_BASE_PATH: ${{ vars.PAGES_BASE_PATH }}
           GA_MEASUREMENT_ID: ${{ vars.GA_MEASUREMENT_ID }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
           BASE_PATH="${PAGES_BASE_PATH:-/portofolio}"
@@ -81,12 +83,16 @@ jobs:
           python3 .github/scripts/export_static.py \
             --base-url http://127.0.0.1:3000 \
             --base-path "$BASE_PATH" \
+            --supabase-url "${SUPABASE_URL:-}" \
+            --supabase-anon-key "${SUPABASE_ANON_KEY:-}" \
             --out dist
 
           for f in \
             dist/index.html \
             dist/projects/index.html \
+            dist/manage/index.html \
             dist/static/styles.css \
+            dist/static/supabase-bridge.js \
             dist/static/wasm/lugata_llm_bg.wasm \
             dist/assets/images/portrait.png \
             dist/api/ask/context \
