@@ -64,10 +64,12 @@
     }
 
     function sbHeaders(token, extra) {
-        const headers = {
-            apikey: SB_KEY,
-            Authorization: `Bearer ${token || SB_KEY}`,
-        };
+        const headers = { apikey: SB_KEY };
+        if (token) {
+            headers.Authorization = `Bearer ${token}`;
+        } else if (!SB_KEY.startsWith('sb_publishable_')) {
+            headers.Authorization = `Bearer ${SB_KEY}`;
+        }
         return Object.assign(headers, extra || {});
     }
 
