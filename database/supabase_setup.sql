@@ -51,6 +51,22 @@ create index if not exists idx_analytics_events_created_at
 create index if not exists idx_ask_chat_logs_created_at
     on public.ask_chat_logs (created_at desc);
 
+grant usage on schema public to anon, authenticated;
+
+grant select on public.portfolio_state to anon;
+grant select, insert, update, delete on public.portfolio_state to authenticated;
+
+grant select on public.portfolio_projects to anon;
+grant select, insert, update, delete on public.portfolio_projects to authenticated;
+
+grant insert on public.analytics_events to anon;
+grant select, insert, delete on public.analytics_events to authenticated;
+
+grant insert on public.ask_chat_logs to anon;
+grant select, insert, delete on public.ask_chat_logs to authenticated;
+
+grant usage, select on all sequences in schema public to anon, authenticated;
+
 alter table public.portfolio_state enable row level security;
 alter table public.portfolio_projects enable row level security;
 alter table public.analytics_events enable row level security;
