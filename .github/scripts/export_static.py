@@ -76,6 +76,26 @@ def rewrite_html(html: str, bp: str) -> str:
     return html
 
 
+def rewrite_json_paths(value: object, bp: str) -> object:
+    if not bp:
+        return value
+    if isinstance(value, dict):
+        return {k: rewrite_json_paths(v, bp) for k, v in value.items()}
+    if isinstance(value, list):
+        return [rewrite_json_paths(item, bp) for item in value]
+    if isinstance(value, str):
+        if (value.startswith("/assets/") or value.startswith("/static/")) and not value.startswith(bp + "/"):
+            return bp + value
+    return value
+
+
+def rewrite_json_bytes(raw: bytes, bp: str) -> bytes:
+    if not bp:
+        return raw
+    data = json.loads(raw.decode("utf-8"))
+    return json.dumps(rewrite_json_paths(data, bp), ensure_ascii=False).encode("utf-8")
+
+
 def rewrite_ask_context(raw: bytes, bp: str) -> bytes:
     data = json.loads(raw.decode("utf-8"))
     if bp and isinstance(data.get("passages_tsv"), str):
@@ -122,20 +142,30 @@ def export_site(base_url: str, base_path: str, out_dir: Path, public_dir: Path) 
 
     # 3. Static JSON endpoints
     projects_raw = fetch_bytes(base_url, "/api/projects", accept="application/json")
-    write_bytes(out_dir / "api" / "projects" / "index.html", projects_raw)
+    write_bytes(out_dir / "api" / "projects" / "index.html", rewrite_json_bytes(projects_raw, bp))
     projects = json.loads(projects_raw.decode("utf-8"))
     for project in projects:
         pid = project.get("id")
         if pid is not None:
             detail_raw = fetch_bytes(base_url, f"/api/projects/{pid}", accept="application/json")
-            write_bytes(out_dir / "api" / "projects" / str(pid), detail_raw)
+            write_bytes(
+                out_dir / "api" / "projects" / str(pid),
+                rewrite_json_bytes(detail_raw, bp),
+            )
 
     ask_raw = fetch_bytes(base_url, "/api/ask/context", accept="application/json")
     write_bytes(out_dir / "api" / "ask" / "context", rewrite_ask_context(ask_raw, bp))
 
-    for endpoint in ("/api/animations", "/api/profile", "/api/images", "/api/texts"):
+    for endpoint in (
+        "/api/animations",
+        "/api/profile",
+        "/api/images",
+        "/api/texts",
+        "/api/auth/session",
+    ):
         rel = endpoint.lstrip("/")
-        write_bytes(out_dir / rel, fetch_bytes(base_url, endpoint, accept="application/json"))
+        raw = fetch_bytes(base_url, endpoint, accept="application/json")
+        write_bytes(out_dir / rel, rewrite_json_bytes(raw, bp))
 
     # 4. Copy public/ -> dist/static/
     if public_dir.exists():
