@@ -48,4 +48,3 @@ CREATE TABLE IF NOT EXISTS section_animations (
 );
 
 CREATE INDEX IF NOT EXISTS idx_section_animations_preset ON section_animations(preset_slug);
-

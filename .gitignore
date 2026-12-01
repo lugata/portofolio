@@ -1,11 +1,13 @@
 # Rust & Cargo
 /target/
+/wasm-llm/target/
 **/*.rs.bk
 *.pdb
 
 # Environment & Secrets
 .env
 .env.*
+.env copy.example
 !.env.example
 *.pem
 *.key
@@ -21,6 +23,7 @@ storage/public/images/*
 .tmp_*/
 ${workspace.path}/
 .code-review-graph/
+.taste-skill/
 *.log
 *.db
 *.db-shm

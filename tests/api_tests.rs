@@ -1,14 +1,83 @@
-use portfolio_api::domains::projects::ProjectStore;
-use portfolio_api::domains::users::UserStore;
-use portfolio_api::common::components::footer::render_footer;
-use portfolio_api::common::components::layout::base_layout;
-use portfolio_api::common::components::navbar::render_navbar;
-use portfolio_api::common::config::AppConfig;
-use portfolio_api::common::text;
+use axum::{
+    body::Body,
+    http::{header, Request, StatusCode},
+    response::Response,
+    Router,
+};
+use http_body_util::BodyExt;
+use tower::ServiceExt;
+
+use portfolio_api::app::AppState;
+use portfolio_api::components::{
+    footer::render_footer, motion, navbar::render_navbar, Badge, Button, Card,
+};
+use portfolio_api::config::Config;
+use portfolio_api::layouts::base_layout;
+use portfolio_api::models::{
+    default_snapshot, escape_html, escape_json, text, Project, ProjectDomain, ProjectStore,
+    UserStore,
+};
+use portfolio_api::pages::home_sections::render_home_page;
+use portfolio_api::pages::manage::render_manage_page;
+use portfolio_api::pages::projects::{project_card_component, project_list_view};
+use portfolio_api::routes;
+
+fn test_app() -> Router {
+    let state = AppState::in_memory(Config::load());
+    routes::router(state, proa::BasePath::new("").unwrap()).expect("router")
+}
+
+async fn send(app: &Router, req: Request<Body>) -> Response {
+    app.clone().oneshot(req).await.unwrap()
+}
+
+async fn body_bytes(res: Response) -> Vec<u8> {
+    res.into_body().collect().await.unwrap().to_bytes().to_vec()
+}
+
+async fn body_text(res: Response) -> String {
+    String::from_utf8(body_bytes(res).await).unwrap()
+}
+
+fn req_get(uri: &str) -> Request<Body> {
+    Request::builder().uri(uri).body(Body::empty()).unwrap()
+}
+
+fn req_post(uri: &str, body: impl Into<Body>) -> Request<Body> {
+    Request::builder()
+        .method("POST")
+        .uri(uri)
+        .body(body.into())
+        .unwrap()
+}
+
+async fn login_root_cookie(app: &Router, cfg: &Config) -> String {
+    let res = send(
+        app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/auth/login")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(format!(
+                r#"{{"username":"{}","password":"{}"}}"#,
+                cfg.root_username, cfg.root_password
+            )))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::OK);
+    res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string()
+}
 
 #[test]
 fn test_default_config_loading_separated() {
-    let config = AppConfig::load();
+    let config = Config::load();
     assert_eq!(config.app_host, "127.0.0.1");
     assert_eq!(config.app_port, 3000);
     assert_eq!(config.db_host, "127.0.0.1");
@@ -34,8 +103,6 @@ fn test_text_constants_consistency() {
 #[test]
 fn test_navbar_component_dynamic_island() {
     let navbar_html = render_navbar();
-
-    // Memastikan struktur Dynamic Island terpisah sebagai komponen
     assert!(navbar_html.contains("fixed top-4 left-1/2 -translate-x-1/2"));
     assert!(navbar_html.contains("rounded-full"));
     assert!(navbar_html.contains("backdrop-blur-2xl"));
@@ -49,21 +116,20 @@ fn test_navbar_component_dynamic_island() {
 #[test]
 fn test_footer_component_svg_and_clean() {
     let footer_html = render_footer();
-
-    // SVG viewbox dan wrapper w-full
-    assert!(footer_html.contains("viewBox=\"0 0 1200 420\""));
+    assert!(footer_html.contains("id=\"footer-game-canvas\""));
+    assert!(footer_html.contains("data-footer-game"));
+    assert!(!footer_html.contains("STACK SLASH - &phi;"));
+    assert!(!footer_html.contains("data-game-mode"));
+    assert!(footer_html.contains("data-game-score"));
+    assert!(!footer_html.contains("data-game-fever-bar"));
+    assert!(!footer_html.contains("Swipe to chain Fibonacci"));
+    assert!(footer_html.contains("data-game-sfx"));
+    assert!(footer_html.contains("F1 - x1"));
     assert!(footer_html.contains("w-full"));
-
-    // Watermark raksasa LUGATA & Slogan See you around
     assert!(footer_html.contains(text::FOOTER_WATERMARK));
     assert!(footer_html.contains(text::FOOTER_SEE_YOU));
-
-    // Elemen ilustrasi kerumunan karakter & developer tengah
-    assert!(footer_html.contains("main-developer"));
-    assert!(footer_html.contains("crowd-char-sway"));
-    assert!(footer_html.contains("interactive-speech-bubble"));
-
-    // Navigasi eksplorasi di footer
+    assert!(!footer_html.contains("main-developer"));
+    assert!(!footer_html.contains("crowd-char-sway"));
     assert!(footer_html.contains(text::NAV_PROJECTS));
     assert!(footer_html.contains(text::NAV_SKILLS));
     assert!(footer_html.contains(text::FOOTER_COPYRIGHT));
@@ -73,15 +139,17 @@ fn test_footer_component_svg_and_clean() {
 fn test_base_layout_integrates_navbar_and_footer() {
     let page = base_layout("Unit Test Page", "<p>Hello World</p>");
     assert!(page.contains("Hello World"));
-    assert!(page.contains("cdn.tailwindcss.com"));
-    assert!(page.contains("viewBox=\"0 0 1200 420\""));
+    assert!(!page.contains("cdn.tailwindcss.com"));
+    assert!(!page.contains("tailwind.config"));
+    assert!(page.contains("/static/styles.css"));
+    assert!(page.contains("id=\"footer-game-canvas\""));
     assert!(page.contains(text::APP_TITLE));
     assert!(page.contains(text::FOOTER_SEE_YOU));
     assert!(page.contains("fixed top-4 left-1/2"));
 }
 
-#[test]
-fn test_projects_app_store_crud() {
+#[tokio::test]
+async fn test_projects_app_store_crud() {
     let store = ProjectStore::new();
     let all = store.find_all();
     assert_eq!(all.len(), 26);
@@ -90,13 +158,19 @@ fn test_projects_app_store_crud() {
     assert!(first.is_some());
     assert_eq!(first.unwrap().title, "core_banking_system");
 
-    let created = store.add("Modular Monolith", "Clean Rust App", vec!["Rust".to_string()]);
+    let created = store
+        .add(
+            "Modular Monolith",
+            "Clean Rust App",
+            vec!["Rust".to_string()],
+        )
+        .await;
     assert_eq!(created.id, 27);
     assert_eq!(store.find_all().len(), 27);
 
-    let updated = store.update(27, Some("Updated Monolith"), None, None);
+    let updated = store.update(27, Some("Updated Monolith"), None, None).await;
     assert_eq!(updated.unwrap().title, "Updated Monolith");
-    assert!(store.delete(27));
+    assert!(store.delete(27).await);
     assert_eq!(store.find_all().len(), 26);
 }
 
@@ -114,15 +188,11 @@ fn test_users_app_store() {
 #[test]
 fn test_navbar_minimal_logo_three_dots_and_theme_toggle() {
     let html = render_navbar();
-
-    // Hanya logo, tombol dark/light mode, dan tombol titik 3 (plus dropdown tersembunyi)
     assert!(html.contains("id=\"theme-toggle-btn\""));
     assert!(html.contains("onclick=\"toggleTheme()\""));
     assert!(html.contains("id=\"nav-dots-btn\""));
     assert!(html.contains("id=\"nav-dots-menu\""));
     assert!(html.contains("nav-dots-icon"));
-
-    // Pastikan tidak ada elemen bloat lama di pill navbar
     assert!(!html.contains("eq-bar-1"));
     assert!(!html.contains("Active • 200 OK"));
 }
@@ -130,14 +200,10 @@ fn test_navbar_minimal_logo_three_dots_and_theme_toggle() {
 #[test]
 fn test_dark_light_mode_and_scroll_trigger_engine_in_layout_and_footer() {
     let page = base_layout("Scroll Test", "<section data-reveal=\"up\">Body</section>");
-
-    // Font Geist + toggle dark/light mode
     assert!(page.contains("family=Geist"));
     assert!(page.contains("function toggleTheme()"));
     assert!(page.contains("dark:bg-[#08080a]"));
     assert!(page.contains("bg-[#f7f7f5]"));
-
-    // Scroll-trigger engine & reduced motion safeguard
     assert!(page.contains("initScrollEngine"));
     assert!(page.contains("IntersectionObserver"));
     assert!(page.contains("prefers-reduced-motion"));
@@ -149,8 +215,6 @@ fn test_dark_light_mode_and_scroll_trigger_engine_in_layout_and_footer() {
 
 #[test]
 fn test_project_views_escape_html_and_handle_empty_list() {
-    use portfolio_api::domains::projects::{project_card_component, project_list_view, Project};
-
     let malicious = Project {
         id: 99,
         title: "<script>alert(1)</script>".to_string(),
@@ -173,23 +237,15 @@ fn test_project_views_escape_html_and_handle_empty_list() {
 #[test]
 fn test_footer_parallax_layers_decoupled_from_css_crowd_animation() {
     let footer_html = render_footer();
-
-    // Outer parallax wrapper <g data-footer-layer="..."> tidak boleh membawa class animasi CSS
-    // agar inline style.transform dari JS scroll parallax tidak ditimpa CSS @keyframes.
-    assert!(footer_html.contains(r#"<g data-footer-layer="back">"#));
-    assert!(footer_html.contains(r#"<g data-footer-layer="mid">"#));
-    assert!(!footer_html.contains(r#"data-footer-layer="back" class="crowd-char-sway"#));
-    assert!(!footer_html.contains(r#"data-footer-layer="mid" class="crowd-char-sway"#));
-
-    // Speech bubble hanya aktif saat hover/focus pada #main-developer, bukan seluruh stage footer
-    assert!(!footer_html.contains(".footer-crowd-stage:hover .interactive-speech-bubble"));
-    assert!(footer_html.contains("#main-developer:hover .interactive-speech-bubble"));
+    assert!(footer_html.contains(r#"data-footer-layer="back""#));
+    assert!(footer_html.contains(r#"data-footer-layer="mid""#));
+    assert!(footer_html.contains("data-footer-watermark"));
+    assert!(!footer_html.contains("crowd-char-sway"));
+    assert!(!footer_html.contains("<script"));
 }
 
 #[test]
 fn test_project_blueprint_uses_dynamic_escaped_stack_and_inspector() {
-    use portfolio_api::domains::projects::{project_card_component, Project};
-
     let cli_project = Project {
         id: 2,
         title: "CLI Tool".to_string(),
@@ -197,8 +253,8 @@ fn test_project_blueprint_uses_dynamic_escaped_stack_and_inspector() {
         tech_stack: vec!["Rust".to_string(), "Tokio".to_string()],
     };
     let cli_html = project_card_component(&cli_project);
-    assert!(cli_html.contains("RUST • TOKIO"));
-    assert!(!cli_html.contains("RUST • AXUM"));
+    assert!(cli_html.contains("RUST - TOKIO"));
+    assert!(!cli_html.contains("RUST - AXUM"));
     assert!(cli_html.contains(r#"href="/projects#project-2""#));
     assert!(cli_html.contains(r#"id="project-spec-2""#));
 
@@ -241,7 +297,6 @@ fn test_smooth_scroll_engine_in_layout_and_footer() {
 
 #[test]
 fn test_dry_centralized_scripts_and_json_escaping() {
-    // Pastikan komponen navbar & footer bebas dari blok <script> berulang
     let navbar_html = render_navbar();
     assert!(!navbar_html.contains("<script"));
     assert!(!navbar_html.contains("addEventListener"));
@@ -249,28 +304,34 @@ fn test_dry_centralized_scripts_and_json_escaping() {
     let footer_html = render_footer();
     assert!(!footer_html.contains("<script"));
 
-    // Pastikan script terpusat di base_layout tidak menduplikasi listener Escape/keydown
     let page = base_layout("DRY", "<div>Test</div>");
     assert_eq!(page.matches("function toggleNavMenu").count(), 1);
     assert_eq!(page.matches("function toggleAssistant").count(), 1);
     assert_eq!(page.matches("addEventListener('keydown'").count(), 1);
 
-    // Pastikan helper bersama escape_html & escape_json aman terhadap XSS / broken JSON
     assert_eq!(
-        portfolio_api::common::escape_json("He said \"hi\" \\ line\nend"),
+        escape_json("He said \"hi\" \\ line\nend"),
         r#"He said \"hi\" \\ line\nend"#
     );
     assert_eq!(
-        portfolio_api::common::escape_html("<script>\"&'</script>"),
+        escape_html("<script>\"&'</script>"),
         "&lt;script&gt;&quot;&amp;&#39;&lt;/script&gt;"
     );
-}
 
+    // Proa hello-proa multi-target primitives render cleanly
+    assert!(proa::render_to_string(Badge::new("PROA")).contains("data-badge"));
+    assert!(proa::render_to_string(Button::link("Go", "/")).contains("data-button"));
+    assert!(proa::render_to_string(Card {
+        eyebrow: "E",
+        title: "T",
+        body: "B",
+        class: None,
+    })
+    .contains("data-card"));
+}
 
 #[test]
 fn test_all_local_projects_present_and_classified() {
-    use portfolio_api::domains::projects::{Project, ProjectDomain};
-
     let store = ProjectStore::new();
     let all = store.find_all();
     let titles: Vec<&str> = all.iter().map(|p| p.title.as_str()).collect();
@@ -291,10 +352,12 @@ fn test_all_local_projects_present_and_classified() {
         "ImageScrollMagic",
         "SSIM",
     ] {
-        assert!(titles.contains(&expected), "Missing local project: {expected}");
+        assert!(
+            titles.contains(&expected),
+            "Missing local project: {expected}"
+        );
     }
 
-    // Classification checks including edge cases
     assert_eq!(ProjectDomain::from_project(&all[0]), ProjectDomain::Rust);
     assert_eq!(ProjectDomain::from_project(&all[3]), ProjectDomain::Mobile);
     assert_eq!(ProjectDomain::from_project(&all[6]), ProjectDomain::Ai);
@@ -311,23 +374,23 @@ fn test_all_local_projects_present_and_classified() {
 
 #[test]
 fn test_modular_home_sections_and_anatomy_spring_bench() {
-    use portfolio_api::domains::home::render_home_page;
-
     let store = ProjectStore::new();
     let html = render_home_page(&store.find_all());
 
-    // Anatomy Isometric Animato Bench (tech stack / skill stations, not project titles)
     assert!(html.contains("data-spring-bench"));
     assert!(html.contains("Animato RK4 Bench"));
     assert!(html.contains("Tech stack station"));
     assert!(html.contains("data-bench-skill"));
     for stop in [
-        "Axum · Laravel",
-        "Flutter · Tailwind",
-        "PostgreSQL · Redis",
-        "ONNX · PyTorch",
+        "Axum - Laravel",
+        "Flutter - Tailwind",
+        "PostgreSQL - Redis",
+        "ONNX - PyTorch",
     ] {
-        assert!(html.contains(stop), "Missing tech-stack station stop: {stop}");
+        assert!(
+            html.contains(stop),
+            "Missing tech-stack station stop: {stop}"
+        );
     }
     assert!(html.contains("STOP_SKILLS"));
     assert!(!html.contains(">Core Banking</button>"));
@@ -341,12 +404,9 @@ fn test_modular_home_sections_and_anatomy_spring_bench() {
     assert!(html.contains(r#"data-part="coil-front""#));
     assert!(html.contains(r#"data-part="carriage""#));
     assert!(html.contains(r#"data-part="needle""#));
-
-    // Domain filter bar + differentiated Local Builds Index
     assert!(html.contains("filterProjects('rust')"));
     assert!(html.contains("Local Builds Index"));
 
-    // All 14 local projects rendered on homepage
     for name in [
         "core_banking_system",
         "AutoPasFotoWeb",
@@ -363,97 +423,50 @@ fn test_modular_home_sections_and_anatomy_spring_bench() {
         "ImageScrollMagic",
         "SSIM",
     ] {
-        assert!(html.contains(name), "Homepage missing local project: {name}");
+        assert!(
+            html.contains(name),
+            "Homepage missing local project: {name}"
+        );
     }
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn test_http_routes_media_assets_and_security_boundary() {
-    use axum::body::{to_bytes, Body};
-    use axum::http::{header, Request, StatusCode};
-    use portfolio_api::{build_router, AppState};
-    use tower::ServiceExt;
+    let app = test_app();
 
-    let app = build_router(AppState::new(AppConfig::load()));
-
-    // 1. GET /
-    let res = app
-        .clone()
-        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let res = send(&app, req_get("/")).await;
     assert_eq!(res.status(), StatusCode::OK);
-    let body = to_bytes(res.into_body(), 2 * 1024 * 1024).await.unwrap();
-    let html = String::from_utf8(body.to_vec()).unwrap();
+    let html = body_text(res).await;
     assert!(html.contains("core_banking_system"));
     assert!(!html.contains("/assets/animato/"));
 
-    // 2. GET /api/projects/1 (includes tech_stack & domain)
-    let res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/api/projects/1")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let res = send(&app, req_get("/api/projects/1")).await;
     assert_eq!(res.status(), StatusCode::OK);
-    let json = String::from_utf8(
-        to_bytes(res.into_body(), 64 * 1024).await.unwrap().to_vec(),
-    )
-    .unwrap();
+    let json = body_text(res).await;
     assert!(json.contains(r#""title":"core_banking_system""#));
     assert!(json.contains(r#""domain":"rust""#));
     assert!(json.contains(r#""tech_stack":["Rust","Axum","WASM","PostgreSQL"]"#));
 
-    // 3. GET /api/projects/999 -> 404
-    let res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/api/projects/999")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let res = send(&app, req_get("/api/projects/999")).await;
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 
-    // 4. GET /assets/images/portrait.png -> 200 valid embedded default PNG
-    let res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/assets/images/portrait.png")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let res = send(&app, req_get("/assets/images/portrait.png")).await;
     assert_eq!(res.status(), StatusCode::OK);
-    assert_eq!(res.headers().get(header::CONTENT_TYPE).unwrap(), "image/png");
-    let png = to_bytes(res.into_body(), 4 * 1024 * 1024).await.unwrap();
+    assert_eq!(res.headers()[header::CONTENT_TYPE], "image/png");
+    let png = body_bytes(res).await;
     assert!(png.len() > 1000);
     assert_eq!(&png[0..4], b"\x89PNG");
 
-    // 5. Removed WASM assets + image path traversal / unknown asset -> 404
     for bad in [
         "/assets/animato/lugata_animato.js",
         "/assets/animato/lugata_animato_bg.wasm",
         "/assets/images/..%2F..%2FCargo.toml",
         "/assets/images/unknown.png",
     ] {
-        let res = app
-            .clone()
-            .oneshot(Request::builder().uri(bad).body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+        let res = send(&app, req_get(bad)).await;
         assert_eq!(res.status(), StatusCode::NOT_FOUND, "Must reject {bad}");
     }
 
-    // 6. External animato-engine crate and scripts folder are completely removed
     let root = env!("CARGO_MANIFEST_DIR");
     assert!(!std::path::Path::new(&format!("{root}/animato-engine")).exists());
     assert!(!std::path::Path::new(&format!("{root}/scripts")).exists());
@@ -461,98 +474,150 @@ async fn test_http_routes_media_assets_and_security_boundary() {
 }
 
 #[test]
-fn test_root_cargo_toml_respects_strict_three_crate_lock() {
+fn test_cargo_toml_matches_hello_proa_dependency_lock() {
     let manifest = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
-        .expect("read root Cargo.toml");
-    let deps_section = manifest
+        .expect("read Cargo.toml");
+    let deps_block = manifest
         .split("[dependencies]")
         .nth(1)
+        .and_then(|s| s.split("[dev-dependencies]").next())
         .expect("[dependencies] section");
-    let dep_names: Vec<&str> = deps_section
+    let dep_names: Vec<&str> = deps_block
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with('['))
         .filter_map(|l| l.split_once('=').map(|(k, _)| k.trim()))
         .collect();
-    assert_eq!(dep_names, vec!["axum", "tokio", "tower"]);
+    assert_eq!(
+        dep_names,
+        vec![
+            "proa",
+            "anyhow",
+            "axum",
+            "sqlx",
+            "dotenvy",
+            "serde",
+            "thiserror",
+            "tokio",
+            "tower-http",
+            "tracing",
+            "tracing-subscriber",
+        ]
+    );
+    assert!(manifest.contains("tls-rustls-ring-webpki"));
+    assert!(manifest.contains("migrate"));
+
+    let dev_block = manifest
+        .split("[dev-dependencies]")
+        .nth(1)
+        .and_then(|s| s.split("[profile.").next())
+        .expect("[dev-dependencies] section");
+    let dev_names: Vec<&str> = dev_block
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with('['))
+        .filter_map(|l| l.split_once('=').map(|(k, _)| k.trim()))
+        .collect();
+    assert_eq!(dev_names, vec!["http-body-util", "tower"]);
+
+    for forbidden_extra in [
+        "tokio-postgres",
+        "postgres",
+        "deadpool",
+        "sha2",
+        "md5",
+        "base64",
+        "serde_json",
+    ] {
+        assert!(
+            !dep_names.contains(&forbidden_extra) && !dev_names.contains(&forbidden_extra),
+            "Cargo.toml must stay locked to configured crates without adding {forbidden_extra}"
+        );
+    }
 }
 
-#[tokio::test]
-async fn test_projects_catalog_http_and_motion_regressions() {
-    use axum::body::{to_bytes, Body};
-    use axum::http::{Request, StatusCode};
-    use portfolio_api::domains::home::render_home_page;
-    use portfolio_api::{build_router, AppState};
-    use tower::ServiceExt;
+#[tokio::test(flavor = "multi_thread")]
+async fn test_proa_framework_headers_health_robots_and_csrf() {
+    let app = test_app();
 
+    for path in ["/", "/projects", "/manage"] {
+        let res = send(&app, req_get(path)).await;
+        assert_eq!(res.status(), StatusCode::OK, "SSR path {path}");
+        assert_eq!(res.headers()["x-content-type-options"], "nosniff");
+        assert_eq!(res.headers()["x-frame-options"], "DENY");
+        assert!(res.headers().contains_key("referrer-policy"));
+    }
+
+    let health = send(&app, req_get("/healthz")).await;
+    assert_eq!(health.status(), StatusCode::OK);
+    let health_body = body_text(health).await;
+    assert!(health_body.contains(r#""status":"ok""#));
+    assert!(health_body.contains(r#""database":"memory-fallback""#));
+
+    let ready = send(&app, req_get("/readyz")).await;
+    assert_eq!(ready.status(), StatusCode::OK);
+
+    let robots_res = send(&app, req_get("/robots.txt")).await;
+    assert_eq!(robots_res.status(), StatusCode::OK);
+    let robots = body_text(robots_res).await;
+    assert!(robots.contains("Allow: /"));
+    assert!(robots.contains("Disallow: /manage"));
+
+    let md_res = send(&app, req_get("/portfolio.md")).await;
+    assert_eq!(md_res.status(), StatusCode::OK);
+    assert!(md_res.headers()[header::CONTENT_TYPE]
+        .to_str()
+        .unwrap()
+        .contains("text/markdown"));
+    let md = body_text(md_res).await;
+    assert!(md.contains("# Dauw Bastha FL"));
+    assert!(md.contains("core_banking_system"));
+
+    // Cross-origin CSRF POST rejected by Proa FrameworkBuilder
+    let csrf_res = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/auth/logout")
+            .header("sec-fetch-site", "cross-site")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(csrf_res.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_projects_catalog_http_and_motion_regressions() {
     let store = ProjectStore::new();
     let home = render_home_page(&store.find_all());
 
-    // 1. Built-in pure-JS RK4 spring solver (zero external WASM fetches)
     assert!(home.contains("class JsRk4Spring"));
     assert!(!home.contains("/assets/animato/"));
-
-    // 2. Desktop Hero scroll-trigger stage stays active on Windows (MinAnimate=0) while mobile clears transforms
     assert!(home.contains("@media (min-width: 768px) {"));
     assert!(!home.contains("(min-width: 768px) and (prefers-reduced-motion: no-preference)"));
     assert!(home.contains("clearHeroStyles()"));
     assert!(!home.contains("if (reduced.matches)"));
-
-    // 3. Zero per-frame innerHTML thrashing in Spring Bench & touch-safe pointer capture
     assert!(!home.contains("guideRod.innerHTML"));
     assert!(home.contains("setPointerCapture"));
     assert!(home.contains("touch-action: pan-y"));
-
-    // 4. Hard scroll wall clamping prevents top/bottom overshoot rebound
     assert!(home.contains("hitTopWall"));
     assert!(home.contains("hitBottomWall"));
-
-    // 5. Empty homepage filter tier collapse hooks & navbar Animato section link
     assert!(home.contains("data-flagship-grid"));
     assert!(home.contains("data-archive-section"));
     assert!(home.contains(r#"data-nav-section="motion""#));
 
-    // 6. GET /projects & GET /api/projects return 200 with all 14 local builds
-    let app = build_router(AppState::new(AppConfig::load()));
-    let res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/projects")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let app = test_app();
+    let res = send(&app, req_get("/projects")).await;
     assert_eq!(res.status(), StatusCode::OK);
-    let body = String::from_utf8(
-        to_bytes(res.into_body(), 2 * 1024 * 1024)
-            .await
-            .unwrap()
-            .to_vec(),
-    )
-    .unwrap();
+    let body = body_text(res).await;
     assert!(body.contains("Featured Projects"));
     assert!(body.contains("AutoPasFoto"));
     assert!(body.contains("aria-expanded=\"false\""));
 
-    let api_res = app
-        .oneshot(
-            Request::builder()
-                .uri("/api/projects")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let api_res = send(&app, req_get("/api/projects")).await;
     assert_eq!(api_res.status(), StatusCode::OK);
-    let json = String::from_utf8(
-        to_bytes(api_res.into_body(), 256 * 1024)
-            .await
-            .unwrap()
-            .to_vec(),
-    )
-    .unwrap();
+    let json = body_text(api_res).await;
     assert!(json.starts_with('[') && json.ends_with(']'));
     assert!(json.contains("core_banking_system"));
     assert!(json.contains("Mobile Engine Review CV"));
@@ -562,25 +627,14 @@ async fn test_projects_catalog_http_and_motion_regressions() {
 #[test]
 fn test_navbar_cuberto_side_drawer_structure() {
     let html = render_navbar();
-
-    // 3 horizontal bars inside #nav-dots-btn (no 3-dot circles)
-    let btn_pos = html
-        .find("id=\"nav-dots-btn\"")
-        .expect("navbar must include #nav-dots-btn");
-    let header_end = html
-        .find("</header>")
-        .expect("navbar must close </header> before drawer");
+    let btn_pos = html.find("id=\"nav-dots-btn\"").unwrap();
+    let header_end = html.find("</header>").unwrap();
     let btn_slice = &html[btn_pos..header_end];
     assert_eq!(btn_slice.matches("<line ").count(), 3);
     assert!(!btn_slice.contains("<circle"));
 
-    // Backdrop and side drawer must be siblings AFTER </header> (avoid transformed fixed ancestor)
-    let backdrop_pos = html
-        .find("id=\"nav-drawer-backdrop\"")
-        .expect("navbar must include #nav-drawer-backdrop");
-    let drawer_pos = html
-        .find("id=\"nav-dots-menu\"")
-        .expect("navbar must include #nav-dots-menu");
+    let backdrop_pos = html.find("id=\"nav-drawer-backdrop\"").unwrap();
+    let drawer_pos = html.find("id=\"nav-dots-menu\"").unwrap();
     assert!(backdrop_pos > header_end);
     assert!(drawer_pos > backdrop_pos);
 
@@ -596,10 +650,9 @@ fn test_navbar_cuberto_side_drawer_structure() {
     assert!(drawer_slice.contains("Get in touch"));
     assert!(drawer_slice.contains("lugata.ata@gmail.com"));
     assert!(!drawer_slice.contains("ata@lugata.dev"));
-    assert!(!drawer_slice.contains("ata040602@gmail.com"));
     assert!(html.contains("nav-drawer-open"));
 
-    let engine = portfolio_api::common::components::motion::motion_script();
+    let engine = motion::motion_script();
     assert!(engine.contains("nav-drawer-backdrop"));
     assert!(engine.contains("nav-drawer-open"));
     assert!(engine.contains("nav-drawer-close"));
@@ -607,8 +660,6 @@ fn test_navbar_cuberto_side_drawer_structure() {
 
 #[test]
 fn test_pdf_portfolio_projects_and_fullstack_domains() {
-    use portfolio_api::domains::projects::ProjectDomain;
-
     let store = ProjectStore::new();
     let all = store.find_all();
     assert_eq!(all.len(), 26);
@@ -628,7 +679,10 @@ fn test_pdf_portfolio_projects_and_fullstack_domains() {
         "LTWOND E-Sport Identity",
         "Logo FTI ITB Yadika",
     ] {
-        assert!(titles.contains(&expected), "Missing PDF project: {expected}");
+        assert!(
+            titles.contains(&expected),
+            "Missing PDF project: {expected}"
+        );
     }
 
     assert_eq!(
@@ -649,806 +703,603 @@ fn test_pdf_portfolio_projects_and_fullstack_domains() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn test_softcoded_animation_management_api_and_manage_page() {
-    use axum::body::{to_bytes, Body};
-    use axum::http::{header, Request, StatusCode};
-    use portfolio_api::{build_router, AppState};
-    use tower::ServiceExt;
+    let app = test_app();
+    let cfg = Config::load();
 
-    // 1. Check structured SQL migrations & seeds exist
-    let mig3 = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/database/migrations/0003_create_animation_configs_table.sql"
-    ))
-    .expect("migration 0003");
-    let mig4 = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/database/migrations/0004_seed_portfolio_and_animations.sql"
-    ))
-    .expect("migration 0004");
-    assert!(mig3.contains("animation_presets") && mig3.contains("section_animations"));
-    assert!(mig4.contains("Mosiga App") && mig4.contains("Logo FTI ITB Yadika"));
-
-    let app = build_router(AppState::new(AppConfig::load()));
-
-    // 2. GET / renders FULLSTACK DEVELOPER & Dauw Bastha FL & floating studio drawer
-    let home_res = app
-        .clone()
-        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(home_res.status(), StatusCode::OK);
-    let home_html = String::from_utf8(
-        to_bytes(home_res.into_body(), 2 * 1024 * 1024)
-            .await
-            .unwrap()
-            .to_vec(),
-    )
-    .unwrap();
+    let home_html = body_text(send(&app, req_get("/")).await).await;
     assert!(home_html.contains("FULLSTACK"));
     assert!(home_html.contains("DEVELOPER"));
     assert!(home_html.contains("Dauw Bastha FL"));
     assert!(home_html.contains("motion-studio-drawer"));
 
-    // 3. Unauthenticated GET /manage renders Root Login Gate; mutating APIs reject with 401
-    let unauth_manage = app
-        .clone()
-        .oneshot(Request::builder().uri("/manage").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let unauth_manage = send(&app, req_get("/manage")).await;
     assert_eq!(unauth_manage.status(), StatusCode::OK);
-    let unauth_html = String::from_utf8(
-        to_bytes(unauth_manage.into_body(), 2 * 1024 * 1024)
-            .await
-            .unwrap()
-            .to_vec(),
-    )
-    .unwrap();
+    let unauth_html = body_text(unauth_manage).await;
     assert!(unauth_html.contains("Sign in as root"));
     assert!(!unauth_html.contains("Motion &amp; Portfolio Manager"));
 
-    let unauth_post = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/animations")
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(r#"{"scroll_k":260}"#))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let unauth_post = send(&app, req_post("/api/animations", r#"{"scroll_k":260}"#)).await;
     assert_eq!(unauth_post.status(), StatusCode::UNAUTHORIZED);
 
-    // Non-root or wrong password rejected
-    let bad_login = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/auth/login")
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(r#"{"username":"admin","password":"wrong"}"#))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let bad_login = send(
+        &app,
+        req_post(
+            "/api/auth/login",
+            r#"{"username":"admin","password":"wrong"}"#,
+        ),
+    )
+    .await;
     assert_eq!(bad_login.status(), StatusCode::UNAUTHORIZED);
 
-    // Valid root login unlocks /manage and mutating APIs
-    let cfg = AppConfig::load();
-    let login_res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/auth/login")
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(format!(
-                    r#"{{"username":"{}","password":"{}"}}"#,
-                    cfg.root_username, cfg.root_password
-                )))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(login_res.status(), StatusCode::OK);
-    let cookie_val = login_res
-        .headers()
-        .get(header::SET_COOKIE)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .split(';')
-        .next()
-        .unwrap()
-        .to_string();
+    let cookie_val = login_root_cookie(&app, &cfg).await;
 
-    let manage_res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/manage")
-                .header(header::COOKIE, &cookie_val)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(manage_res.status(), StatusCode::OK);
-    let manage_html = String::from_utf8(
-        to_bytes(manage_res.into_body(), 2 * 1024 * 1024)
-            .await
-            .unwrap()
-            .to_vec(),
+    let manage_res = send(
+        &app,
+        Request::builder()
+            .uri("/manage")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::empty())
+            .unwrap(),
     )
-    .unwrap();
+    .await;
+    assert_eq!(manage_res.status(), StatusCode::OK);
+    let manage_html = body_text(manage_res).await;
     assert!(manage_html.contains("Motion &amp; Portfolio Manager"));
     assert!(manage_html.contains("data-osc-path"));
     assert!(manage_html.contains("Mosiga App"));
 
-    // 4. POST /api/animations persists custom softcoded parameters in AppState when logged in as root
-    let upd_res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/animations")
-                .header(header::COOKIE, &cookie_val)
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    r#"{"scroll_k":260,"scroll_c":16.5,"hero_flip_deg":540,"parallax_scale":1.4}"#,
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let upd_res = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/animations")
+            .header(header::COOKIE, &cookie_val)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                r#"{"scroll_k":260,"scroll_c":16.5,"hero_flip_deg":540,"parallax_scale":1.4}"#,
+            ))
+            .unwrap(),
+    )
+    .await;
     assert_eq!(upd_res.status(), StatusCode::OK);
 
-    let anim_get = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/api/animations")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let anim_json = String::from_utf8(
-        to_bytes(anim_get.into_body(), 256 * 1024)
-            .await
-            .unwrap()
-            .to_vec(),
-    )
-    .unwrap();
+    let anim_json = body_text(send(&app, req_get("/api/animations")).await).await;
     assert!(anim_json.contains("260.00"));
     assert!(anim_json.contains("540.0"));
 
-    // 5. POST /api/animations/presets creates & activates a custom preset
-    let preset_res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/animations/presets")
-                .header(header::COOKIE, &cookie_val)
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    r#"{"slug":"hyper-elastic","label":"Hyper Elastic","stiffness_k":320,"damping_c":14,"easing":"back_out"}"#,
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(preset_res.status(), StatusCode::OK);
-    let preset_json = String::from_utf8(
-        to_bytes(preset_res.into_body(), 256 * 1024)
-            .await
-            .unwrap()
-            .to_vec(),
+    let preset_res = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/animations/presets")
+            .header(header::COOKIE, &cookie_val)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                r#"{"slug":"hyper-elastic","label":"Hyper Elastic","stiffness_k":320,"damping_c":14,"easing":"back_out"}"#,
+            ))
+            .unwrap(),
     )
-    .unwrap();
+    .await;
+    assert_eq!(preset_res.status(), StatusCode::OK);
+    let preset_json = body_text(preset_res).await;
     assert!(preset_json.contains("hyper-elastic"));
     assert!(preset_json.contains("Hyper Elastic"));
 
-    // 6. POST /api/projects creates project #27 & DELETE /api/projects/27 removes it
-    let create_proj = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/projects")
-                .header(header::COOKIE, &cookie_val)
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    r#"{"title":"Test Fullstack API","description":"CRUD test item","tech_stack":["Rust","PostgreSQL"]}"#,
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let create_proj = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/projects")
+            .header(header::COOKIE, &cookie_val)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                r#"{"title":"Test Fullstack API","description":"CRUD test item","tech_stack":["Rust","PostgreSQL"]}"#,
+            ))
+            .unwrap(),
+    )
+    .await;
     assert_eq!(create_proj.status(), StatusCode::CREATED);
 
-    let del_proj = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("DELETE")
-                .uri("/api/projects/27")
-                .header(header::COOKIE, &cookie_val)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let del_proj = send(
+        &app,
+        Request::builder()
+            .method("DELETE")
+            .uri("/api/projects/27")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     assert_eq!(del_proj.status(), StatusCode::OK);
 
-    // Logout revokes session
-    let logout_res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/auth/logout")
-                .header(header::COOKIE, &cookie_val)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let logout_res = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/auth/logout")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     assert_eq!(logout_res.status(), StatusCode::OK);
 
-    let post_logout = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/animations")
-                .header(header::COOKIE, &cookie_val)
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(r#"{"scroll_k":140}"#))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let post_logout = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/animations")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::from(r#"{"scroll_k":140}"#))
+            .unwrap(),
+    )
+    .await;
     assert_eq!(post_logout.status(), StatusCode::UNAUTHORIZED);
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn test_customizable_images_upload_and_serving() {
-    use axum::body::{to_bytes, Body};
-    use axum::http::{header, Request, StatusCode};
-    use portfolio_api::{build_router, AppState};
-    use tower::ServiceExt;
+    let cfg = Config::load();
+    let app = test_app();
+    let cookie_val = login_root_cookie(&app, &cfg).await;
 
-    let cfg = AppConfig::load();
-    let app = build_router(AppState::new(cfg.clone()));
-
-    let login_res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/auth/login")
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(format!(
-                    r#"{{"username":"{}","password":"{}"}}"#,
-                    cfg.root_username, cfg.root_password
-                )))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let cookie_val = login_res
-        .headers()
-        .get(header::SET_COOKIE)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .split(';')
-        .next()
-        .unwrap()
-        .to_string();
-
-    // Unauthenticated image upload is rejected (401)
-    let unauth_upload = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/images/upload/project-15")
-                .body(Body::from("x"))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let unauth_upload = send(
+        &app,
+        req_post("/api/images/upload/project-15", b"x".to_vec()),
+    )
+    .await;
     assert_eq!(unauth_upload.status(), StatusCode::UNAUTHORIZED);
 
-    // 1. Default embedded portrait served at /assets/images/portrait.png
-    let portrait_res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/assets/images/portrait.png")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let portrait_res = send(&app, req_get("/assets/images/portrait.png")).await;
     assert_eq!(portrait_res.status(), StatusCode::OK);
-    assert_eq!(
-        portrait_res.headers().get(header::CONTENT_TYPE).unwrap(),
-        "image/png"
-    );
-    let portrait_bytes = to_bytes(portrait_res.into_body(), 10 * 1024 * 1024)
+    assert_eq!(portrait_res.headers()[header::CONTENT_TYPE], "image/png");
+    assert!(body_bytes(portrait_res)
         .await
-        .unwrap();
-    assert!(portrait_bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+        .starts_with(b"\x89PNG\r\n\x1a\n"));
 
-    // 2. Security boundary: rejects traversal & non-image uploads
-    let traversal = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/assets/images/..%2F..%2FCargo.toml")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let traversal = send(&app, req_get("/assets/images/..%2F..%2FCargo.toml")).await;
     assert_eq!(traversal.status(), StatusCode::NOT_FOUND);
 
-    let bad_upload = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/images/upload/project-15")
-                .header(header::COOKIE, &cookie_val)
-                .body(Body::from("not-an-image"))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let bad_upload = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/images/upload/project-15")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::from("not-an-image"))
+            .unwrap(),
+    )
+    .await;
     assert_eq!(bad_upload.status(), StatusCode::BAD_REQUEST);
 
-    // 3. Upload valid PNG bytes for project-15 & verify GET /, GET /api/projects/15 & /assets/images/
     let tiny_png: Vec<u8> = vec![
         0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, b'I', b'H', b'D',
         b'R', 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
         0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x00, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82,
     ];
-    let upload_res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/images/upload/project-15")
-                .header(header::COOKIE, &cookie_val)
-                .body(Body::from(tiny_png))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let upload_res = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/images/upload/project-15")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::from(tiny_png))
+            .unwrap(),
+    )
+    .await;
     assert_eq!(upload_res.status(), StatusCode::OK);
 
-    let served_custom = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/assets/images/project-15.png")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let served_custom = send(&app, req_get("/assets/images/project-15.png")).await;
     assert_eq!(served_custom.status(), StatusCode::OK);
 
-    let proj15 = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/api/projects/15")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let proj15_json = String::from_utf8(
-        to_bytes(proj15.into_body(), 64 * 1024)
-            .await
-            .unwrap()
-            .to_vec(),
-    )
-    .unwrap();
+    let proj15_json = body_text(send(&app, req_get("/api/projects/15")).await).await;
     assert!(proj15_json.contains(r#""image_url":"/assets/images/project-15.png""#));
 
-    let home_html = String::from_utf8(
-        to_bytes(
-            app.clone()
-                .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
-                .await
-                .unwrap()
-                .into_body(),
-            2 * 1024 * 1024,
-        )
-        .await
-        .unwrap()
-        .to_vec(),
-    )
-    .unwrap();
+    let home_html = body_text(send(&app, req_get("/")).await).await;
     assert!(home_html.contains(r#"id="hero-portrait-img""#));
     assert!(home_html.contains(r#"src="/assets/images/project-15.png""#));
 
-    // 4. Unsafe javascript: media URL is rejected on /api/profile update
-    let unsafe_prof = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/profile")
-                .header(header::COOKIE, &cookie_val)
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    r#"{"avatar_url":"javascript:alert(1)","avatar_filter":"full-color"}"#,
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let prof_json = String::from_utf8(
-        to_bytes(unsafe_prof.into_body(), 64 * 1024)
-            .await
-            .unwrap()
-            .to_vec(),
+    let unsafe_prof = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/profile")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::from(
+                r#"{"avatar_url":"javascript:alert(1)","avatar_filter":"full-color"}"#,
+            ))
+            .unwrap(),
     )
-    .unwrap();
+    .await;
+    let prof_json = body_text(unsafe_prof).await;
     assert!(!prof_json.contains("javascript:alert"));
     assert!(prof_json.contains("/assets/images/portrait.png"));
     assert!(prof_json.contains(r#""avatar_filter":"full-color""#));
 
-    // Clean up temporary test upload file
     let _ = std::fs::remove_file("storage/public/images/project-15.png");
 }
 
 #[test]
 fn test_w_full_animated_footer_and_fullstack_experience_focus() {
-    use portfolio_api::domains::home::render_home_page;
-
     let footer_html = render_footer();
     assert!(!footer_html.contains("max-w-[1120px]"));
     assert!(!footer_html.contains("max-w-[1440px]"));
-    assert!(footer_html.contains("footer-marquee-track"));
+    assert!(!footer_html.contains("footer-marquee-track"));
     assert!(footer_html.contains("footer-watermark-float"));
-    assert!(footer_html.contains("dev-breathe"));
+    assert!(footer_html.contains("footer-roll-link"));
+    assert!(footer_html.contains("footer-offscreen"));
+    assert!(footer_html.contains("data-footer-curtain"));
+    assert!(footer_html.contains("data-footer-clock"));
+    assert!(footer_html.contains("data-magnetic-btn"));
+    assert!(footer_html.contains("data-footer-game"));
+    assert!(!footer_html.contains("STACK SLASH - &phi;"));
+    assert!(footer_html.contains("prefers-reduced-motion"));
     assert!(footer_html.contains("Fullstack Developer"));
-    assert!(footer_html.contains("Core Banking System"));
-    assert!(footer_html.contains("Surasari Jemput Bola"));
-    assert!(footer_html.contains("Document Template Engine"));
+    assert!(footer_html.contains("Rust (Proa, Loco, Axum)"));
+    assert!(footer_html.contains("Laravel"));
+    assert!(footer_html.contains("Flutter"));
+    assert!(!footer_html.contains("Core Banking System"));
+    assert!(!footer_html.contains("Surasari Jemput Bola"));
+    assert!(!footer_html.contains("Document Template Engine"));
     assert!(footer_html.contains("lugata.ata@gmail.com"));
     assert!(!footer_html.contains("ata@lugata.dev"));
-    assert!(!footer_html.contains("ata040602@gmail.com"));
 
     let home = render_home_page(&ProjectStore::new().find_all());
     assert!(home.contains("Systems<br>Architecture."));
-    assert!(home.contains("Core Banking System"));
-    assert!(home.contains("Surasari Jemput Bola"));
-    assert!(home.contains("Document Template Engine"));
-    assert!(home.contains("lugata.ata@gmail.com"));
-    assert!(!home.contains("ata@lugata.dev"));
-    assert!(!home.contains("ata040602@gmail.com"));
-    assert!(home.contains("Backend Frameworks"));
-    assert!(home.contains("Axum"));
+    assert!(home.contains("Rust (Proa, Loco, Axum)"));
     assert!(home.contains("Laravel"));
     assert!(home.contains("Flutter"));
+    assert!(!home.contains("Core Banking System"));
+    assert!(!home.contains("Document Template Engine"));
+    assert!(home.contains("lugata.ata@gmail.com"));
+    assert!(home.contains("Backend Frameworks"));
+    assert!(home.contains("Proa"));
+    assert!(home.contains("Loco"));
+    assert!(home.contains("Axum"));
     assert!(home.contains("Tailwind CSS"));
     assert!(!text::FOOTER_COPYRIGHT.contains("Animato"));
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn test_customizable_site_texts_and_menu_tabs_management() {
-    use axum::body::{to_bytes, Body};
-    use axum::http::{header, Request, StatusCode};
-    use portfolio_api::{build_router, AppState};
-    use tower::ServiceExt;
+    let cfg = Config::load();
+    let app = test_app();
 
-    let mig5 = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/database/migrations/0005_create_site_texts_table.sql"
-    ))
-    .expect("migration 0005");
-    assert!(mig5.contains("CREATE TABLE IF NOT EXISTS site_texts"));
-    assert!(mig5.contains("nav.home") && mig5.contains("tab.filter_rust"));
-
-    let cfg = AppConfig::load();
-    let app = build_router(AppState::new(cfg.clone()));
-
-    // 1. Unauthenticated POST /api/texts & /api/texts/reset rejected with 401
     for uri in ["/api/texts", "/api/texts/reset"] {
-        let res = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri(uri)
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(r#"{"nav.home":"X"}"#))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
+        let res = send(&app, req_post(uri, r#"{"nav.home":"X"}"#)).await;
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "Must guard {uri}");
     }
 
-    // 2. GET /api/texts exposes menu tabs & section copy keys
-    let get_res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/api/texts")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let get_res = send(&app, req_get("/api/texts")).await;
     assert_eq!(get_res.status(), StatusCode::OK);
-    let get_json = String::from_utf8(
-        to_bytes(get_res.into_body(), 256 * 1024)
-            .await
-            .unwrap()
-            .to_vec(),
-    )
-    .unwrap();
+    let get_json = body_text(get_res).await;
     for expected in [
         r#""nav.home":"Home""#,
         r#""tab.filter_rust":"Rust""#,
-        r#""tab.stop_0":"Axum · Laravel""#,
+        r#""tab.stop_0":"Rust - Proa - Loco - Axum""#,
+        r#""tab.manage_theme":"Theme Colors""#,
         r#""tab.manage_texts":"Texts & Menu Tabs""#,
+        r##""theme.dark_bg":"#08080a""##,
         r#""footer.see_you":"See you around.""#,
     ] {
-        assert!(get_json.contains(expected), "Missing in /api/texts: {expected}");
+        assert!(
+            get_json.contains(expected),
+            "Missing in /api/texts: {expected}"
+        );
     }
 
-    // 3. Root login & update menu tabs, bench tabs, headings, stack tags, footer copy & XSS probe
-    let login_res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/auth/login")
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(format!(
-                    r#"{{"username":"{}","password":"{}"}}"#,
-                    cfg.root_username, cfg.root_password
-                )))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let cookie_val = login_res
-        .headers()
-        .get(header::SET_COOKIE)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .split(';')
-        .next()
-        .unwrap()
-        .to_string();
+    let initial_home = body_text(send(&app, req_get("/")).await).await;
+    assert!(initial_home.contains(r#"<style id="softcode-theme-vars">"#));
+    assert!(initial_home.contains("--theme-dark-bg:#08080a;"));
+    assert!(!initial_home.contains(r#"data-manage-panel="theme""#));
+    assert!(!initial_home.contains(r#"data-theme-color-picker="theme.dark_bg""#));
+    assert!(!initial_home.contains(r#"id="adobe-color-wheel""#));
 
-    let upd_res = app
-        .clone()
-        .oneshot(
+    let cookie_val = login_root_cookie(&app, &cfg).await;
+
+    let manage_html = body_text(
+        send(
+            &app,
             Request::builder()
-                .method("POST")
-                .uri("/api/texts")
+                .method("GET")
+                .uri("/manage")
                 .header(header::COOKIE, &cookie_val)
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    r#"{"nav.home":"Beranda","nav.projects":"Karya","tab.filter_rust":"Rust Core","tab.stop_0":"Axum · Tokio","bench.heading":"Sistem\nUtama.","stack.col1_tags":"Axum*, Hyper*","footer.see_you":"Sampai jumpa.","hero.eyebrow":"<img src=x onerror=alert(1)>"}"#,
-                ))
+                .body(Body::empty())
                 .unwrap(),
         )
-        .await
-        .unwrap();
+        .await,
+    )
+    .await;
+    assert!(manage_html.contains(r#"data-manage-panel="theme""#));
+    assert!(manage_html.contains(r#"data-theme-color-picker="theme.dark_bg""#));
+    assert!(manage_html.contains(r#"id="adobe-color-wheel""#));
+    assert!(manage_html.contains(r#"data-harmony-rule="analogous""#));
+    assert!(manage_html.contains(r#"data-harmony-rule="golden-phi""#));
+    assert!(manage_html.contains(r#"id="theme-live-preview""#));
+    assert!(manage_html.contains(r#"id="theme-swatch-strip""#));
+
+    let upd_res = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/texts")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::from(
+                r##"{"nav.home":"Beranda","nav.projects":"Karya","tab.filter_rust":"Rust Core","tab.stop_0":"Rust · Axum","bench.heading":"Sistem\nUtama.","stack.col1_tags":"Axum*, Hyper*","footer.see_you":"Sampai jumpa.","hero.eyebrow":"<img src=x onerror=alert(1)>","theme.dark_bg":"#090D16","theme.light_accent":"red;}body{display:none"}"##,
+            ))
+            .unwrap(),
+    )
+    .await;
     assert_eq!(upd_res.status(), StatusCode::OK);
 
-    // 4. SSR GET / and GET /projects reflect updated menu tabs & copy + escape XSS safely
-    let home_html = String::from_utf8(
-        to_bytes(
-            app.clone()
-                .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
-                .await
-                .unwrap()
-                .into_body(),
-            2 * 1024 * 1024,
-        )
-        .await
-        .unwrap()
-        .to_vec(),
-    )
-    .unwrap();
+    let home_html = body_text(send(&app, req_get("/")).await).await;
     for expected in [
         "Beranda",
         "Karya",
         "Rust Core",
-        "Axum · Tokio",
+        "Rust · Axum",
         "Sistem<br>Utama.",
         "Hyper",
         "Sampai jumpa.",
         "&lt;img src=x onerror=alert(1)&gt;",
+        "--theme-dark-bg:#090d16;",
+        "--theme-light-accent:#0a0a0c;",
     ] {
-        assert!(home_html.contains(expected), "SSR / missing customized copy: {expected}");
+        assert!(
+            home_html.contains(expected),
+            "SSR / missing customized copy: {expected}"
+        );
     }
     assert!(!home_html.contains("<img src=x onerror=alert(1)>"));
+    assert!(!home_html.contains("body{display:none"));
 
-    let proj_html = String::from_utf8(
-        to_bytes(
-            app.clone()
-                .oneshot(Request::builder().uri("/projects").body(Body::empty()).unwrap())
-                .await
-                .unwrap()
-                .into_body(),
-            2 * 1024 * 1024,
-        )
-        .await
-        .unwrap()
-        .to_vec(),
-    )
-    .unwrap();
+    let proj_html = body_text(send(&app, req_get("/projects")).await).await;
     assert!(proj_html.contains("Beranda"));
     assert!(proj_html.contains("Rust Core"));
 
-    // 5. Reset texts as root restores default UI copy & menu tabs
-    let reset_res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/texts/reset")
-                .header(header::COOKIE, &cookie_val)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let reset_res = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/texts/reset")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     assert_eq!(reset_res.status(), StatusCode::OK);
 
-    let restored_home = String::from_utf8(
-        to_bytes(
-            app.oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
-                .await
-                .unwrap()
-                .into_body(),
-            2 * 1024 * 1024,
-        )
-        .await
-        .unwrap()
-        .to_vec(),
-    )
-    .unwrap();
+    let restored_home = body_text(send(&app, req_get("/")).await).await;
     assert!(restored_home.contains("Systems<br>Architecture."));
     assert!(restored_home.contains("See you around."));
     assert!(restored_home.contains(">Home<"));
 }
 
 #[test]
-fn test_studio_modular_architecture_separation() {
-    fn contains_mod_rs(dir: &std::path::Path) -> bool {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return false;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() && contains_mod_rs(&path) {
-                return true;
-            }
-            if path.file_name().and_then(|n| n.to_str()) == Some("mod.rs") {
-                return true;
-            }
-        }
-        false
-    }
-
+fn test_hello_proa_architecture_layout() {
     let root = env!("CARGO_MANIFEST_DIR");
 
-    // 1. Zero legacy mod.rs anywhere in src/ (Rust 2018+/2024 module style)
-    assert!(
-        !contains_mod_rs(std::path::Path::new(&format!("{root}/src"))),
-        "Found legacy mod.rs in src/"
-    );
-
-    // 2. Core Domain-First layout files + strict private domain gate encapsulation
     for rel in [
+        "proa.config.rs",
+        "proa.lock.json",
+        ".github/workflows/ci.yml",
+        "styles/input.css",
+        "styles/starter.css",
+        "public/favicon.svg",
+        "public/styles.css",
+        "src/main.rs",
+        "src/lib.rs",
         "src/app.rs",
-        "src/common.rs",
-        "src/common/app_state.rs",
-        "src/common/components.rs",
-        "src/common/components/motion.rs",
-        "src/domains.rs",
+        "src/config.rs",
+        "src/error.rs",
+        "src/routes.rs",
+        "src/static_assets.rs",
+        "src/db/mod.rs",
+        "src/db/repo.rs",
+        "src/layouts/mod.rs",
+        "src/layouts/root.rs",
+        "src/components/mod.rs",
+        "src/components/badge/mod.rs",
+        "src/components/button/mod.rs",
+        "src/components/card/mod.rs",
+        "src/components/navbar.rs",
+        "src/components/footer.rs",
+        "src/components/motion.rs",
+        "src/pages/mod.rs",
+        "src/pages/home.rs",
+        "src/pages/projects.rs",
+        "src/pages/manage.rs",
+        "src/endpoints/mod.rs",
+        "src/endpoints/health.rs",
+        "src/endpoints/auth.rs",
+        "src/endpoints/projects.rs",
+        "src/endpoints/users.rs",
+        "src/endpoints/animations.rs",
+        "src/endpoints/texts.rs",
+        "src/endpoints/media.rs",
+        "src/models/mod.rs",
+        "src/models/copy.rs",
+        "src/models/json.rs",
+        "src/models/project.rs",
+        "src/models/studio.rs",
+        "src/models/text.rs",
+        "src/models/user.rs",
+        "database/migrations/0006_create_studio_global_table.sql",
     ] {
         assert!(
             std::path::Path::new(&format!("{root}/{rel}")).exists(),
-            "Missing architecture file: {rel}"
+            "Missing hello-proa/DB architecture file: {rel}"
         );
     }
 
-    for gate in [
-        "src/domains/home.rs",
-        "src/domains/projects.rs",
-        "src/domains/studio.rs",
-        "src/domains/users.rs",
-    ] {
-        let src = std::fs::read_to_string(format!("{root}/{gate}"))
-            .unwrap_or_else(|e| panic!("read {gate}: {e}"));
-        assert!(
-            !src.contains("pub mod "),
-            "Domain gate {gate} must keep internal layers private (no `pub mod `)"
-        );
-    }
-
-    // 3. Pure routing in api/routes.rs (no inline HTML sections or file-write IO)
-    for route_file in [
-        "src/domains/studio/api/routes.rs",
-        "src/domains/projects/api/routes.rs",
-    ] {
-        let routes_src = std::fs::read_to_string(format!("{root}/{route_file}"))
-            .unwrap_or_else(|e| panic!("read {route_file}: {e}"));
-        assert!(routes_src.contains("Router::new()"), "{route_file} must build Router");
-        assert!(routes_src.contains("handlers::"), "{route_file} must delegate to handlers::");
-        assert!(!routes_src.contains("<section"), "{route_file} must not contain HTML");
-        assert!(!routes_src.contains("std::fs::write"), "{route_file} must not perform file IO");
-    }
-
-    // 4. Modular separation into api/, domain/, infra/, and views/ under domains/
-    for rel in [
-        "src/domains/projects/api.rs",
-        "src/domains/projects/api/routes.rs",
-        "src/domains/projects/api/handlers.rs",
-        "src/domains/projects/domain.rs",
-        "src/domains/projects/infra.rs",
-        "src/domains/projects/views.rs",
-        "src/domains/studio/api.rs",
-        "src/domains/studio/api/routes.rs",
-        "src/domains/studio/api/handlers.rs",
-        "src/domains/studio/api/handlers/dashboard.rs",
-        "src/domains/studio/api/handlers/auth.rs",
-        "src/domains/studio/api/handlers/animations.rs",
-        "src/domains/studio/api/handlers/texts.rs",
-        "src/domains/studio/api/handlers/media.rs",
-        "src/domains/studio/domain.rs",
-        "src/domains/studio/domain/motion.rs",
-        "src/domains/studio/domain/profile.rs",
-        "src/domains/studio/domain/copy.rs",
-        "src/domains/studio/infra.rs",
-        "src/domains/studio/infra/auth.rs",
-        "src/domains/studio/infra/store.rs",
-        "src/domains/studio/views.rs",
-        "src/domains/studio/views/workspace_tabs.rs",
-        "src/domains/studio/views/physics_panel.rs",
-        "src/domains/studio/views/texts_panel.rs",
-        "src/domains/studio/views/projects_panel.rs",
-        "src/domains/studio/views/media_panel.rs",
-        "src/domains/studio/views/floating_drawer.rs",
-        "src/domains/studio/views/login_gate.rs",
-    ] {
-        assert!(
-            std::path::Path::new(&format!("{root}/{rel}")).exists(),
-            "Missing Domain-First file: {rel}"
-        );
-    }
-
-    // 5. Partial composition through public domain gate produces complete /manage HTML cleanly
-    let snap = portfolio_api::domains::studio::default_snapshot();
+    let snap = default_snapshot();
     let projs = ProjectStore::new().find_all();
-    let html = portfolio_api::domains::studio::render_manage_page(
-        &snap,
-        &projs,
-        &std::collections::HashMap::new(),
-    );
+    let html = render_manage_page(&snap, &projs, &std::collections::HashMap::new());
     assert!(html.contains("1. Live Animato Physics (Softcode)"));
     assert!(html.contains("4. Site Texts &amp; Menu Tabs Customizer"));
     assert!(html.contains("5. Add Project to DB"));
     assert!(html.contains("6. Portrait &amp; Media Customizer"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_research_credentials_and_https_url_sanitization() {
+    use portfolio_api::models::copy::sanitize_https_url;
+
+    assert_eq!(
+        sanitize_https_url("  https://www.dicoding.com/certificates/12345  ").as_deref(),
+        Some("https://www.dicoding.com/certificates/12345")
+    );
+    for bad in [
+        "javascript:alert(1)",
+        "http://insecure.example/cert",
+        "data:text/html,<script>alert(1)</script>",
+        "https://bad.example/\"onclick=\"alert(1)",
+        "https://",
+        "",
+    ] {
+        assert!(sanitize_https_url(bad).is_none(), "Must reject: {bad}");
+    }
+
+    let cfg = Config::load();
+    let app = test_app();
+    let home = body_text(send(&app, req_get("/")).await).await;
+    for expected in [
+        r#"id="credentials""#,
+        "10.53567/spirit.v15i1.279",
+        "Google Play Academy Study Jams",
+        "Google Play Store Listing Certificate",
+        "https://www.credential.net/82864fbc-6c83-40c7-815c-5ee8832ba679#acc.X3K19lAh",
+        "Top Project - Juara Android 2024 (Google Nest 2 Winner)",
+        "Python GAN",
+        "Google IT Support Specialist",
+        "https://www.coursera.org/account/accomplishments/specialization/certificate/YQC5LPUHLTAH",
+        "Google Data Analytics",
+        "https://www.coursera.org/account/accomplishments/specialization/certificate/C4V4R3RH7FVC",
+        "https://contentguardian-ai.web.app/",
+        "https://github.com/lugata",
+        "Work In Tech",
+    ] {
+        assert!(
+            home.contains(expected),
+            "Missing credential content: {expected}"
+        );
+    }
+    assert!(!home.contains("Best Graduate"));
+    assert!(!home.contains("3.84"));
+    assert!(!home.contains("SEVIMA"));
+    assert!(!home.contains("SEMESTA"));
+
+    let cookie_val = login_root_cookie(&app, &cfg).await;
+    let upd = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/texts")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::from(
+                r#"{"social.linkedin_url":"https://www.linkedin.com/in/dauwbastha","cred.c1_url":"javascript:alert(1)","cred.c5_title":"Belajar Dasar Rust","cred.c5_issuer":"Dicoding","cred.c5_meta":"Credential ID ABC123","cred.c5_url":"https://www.dicoding.com/certificates/ABC123","cred.c3_url":""}"#,
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(upd.status(), StatusCode::OK);
+
+    let updated_home = body_text(send(&app, req_get("/")).await).await;
+    assert!(updated_home.contains("https://www.linkedin.com/in/dauwbastha"));
+    assert!(updated_home.contains("Belajar Dasar Rust"));
+    assert!(updated_home.contains("https://www.dicoding.com/certificates/ABC123"));
+    assert!(!updated_home.contains("javascript:alert(1)"));
+    assert!(updated_home
+        .contains("https://www.credential.net/82864fbc-6c83-40c7-815c-5ee8832ba679#acc.X3K19lAh"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_ask_lugata_mini_rag_context_and_safety() {
+    let cfg = Config::load();
+    let app = test_app();
+
+    let ctx_res = send(&app, req_get("/api/ask/context")).await;
+    assert_eq!(ctx_res.status(), StatusCode::OK);
+    let ctx_body = body_text(ctx_res).await;
+    assert!(!ctx_body.contains("huggingface.co"));
+    for needle in [
+        r#""engine":"rust-wasm-micro-lm""#,
+        r#""passages_tsv":"#,
+        "Dauw Bastha",
+        "10.53567/spirit.v15i1.279",
+        "YQC5LPUHLTAH",
+        "C4V4R3RH7FVC",
+        "https://www.credential.net/82864fbc-6c83-40c7-815c-5ee8832ba679#acc.X3K19lAh",
+        "Bening App",
+        "Google Nest 2",
+        "Python GAN",
+        "Proa",
+        "Loco",
+        "Axum",
+    ] {
+        assert!(
+            ctx_body.contains(needle),
+            "Missing {needle} in /api/ask/context body"
+        );
+    }
+
+    let cookie_val = login_root_cookie(&app, &cfg).await;
+    let upd = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/texts")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::from(
+                r#"{"cred.c5_title":"Live Managed Security Audit","cred.c5_url":"javascript:alert(1)"}"#,
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(upd.status(), StatusCode::OK);
+
+    let live_ctx_res = send(&app, req_get("/api/ask/context")).await;
+    assert_eq!(live_ctx_res.status(), StatusCode::OK);
+    let live_ctx_body = body_text(live_ctx_res).await;
+    assert!(live_ctx_body.contains("Live Managed Security Audit"));
+    assert!(!live_ctx_body.contains("javascript:alert(1)"));
+
+    let worker_res = send(&app, req_get("/static/ask-llm-worker.js")).await;
+    assert_eq!(worker_res.status(), StatusCode::OK);
+    let worker_body = body_text(worker_res).await;
+    assert!(worker_body.contains("LugataMicroLm"));
+    assert!(!worker_body.contains("/static/wasm/"));
+    assert!(!worker_body.contains("huggingface.co"));
+
+    let wasm_js_res = send(&app, req_get("/static/wasm/lugata_llm.js")).await;
+    assert_eq!(wasm_js_res.status(), StatusCode::OK);
+    let wasm_js_body = body_text(wasm_js_res).await;
+    assert!(!wasm_js_body.contains("lugata_llm.d.ts"));
+    assert!(!wasm_js_body.contains("lugata_llm_bg.wasm"));
+
+    let wasm_bin_res = send(&app, req_get("/static/wasm/lugata_llm_bg.wasm")).await;
+    assert_eq!(wasm_bin_res.status(), StatusCode::OK);
+    let wasm_bytes = body_bytes(wasm_bin_res).await;
+    assert!(
+        wasm_bytes.starts_with(b"\0asm"),
+        "Invalid WASM binary header"
+    );
+    assert!(
+        wasm_bytes.len() < 120_000,
+        "WASM binary must stay compact (<120KB), got {} bytes",
+        wasm_bytes.len()
+    );
+
+    let home_html = body_text(send(&app, req_get("/")).await).await;
+    assert!(home_html.contains("data-llm-worker="));
+    assert!(home_html.contains("data-llm-js="));
+    assert!(home_html.contains("data-llm-wasm="));
+    assert!(home_html.contains("Rust WASM"));
+    assert!(!home_html.contains("fallbackPresetText"));
+
+    let env_example = std::fs::read_to_string(".env.example").expect("read .env.example");
+    assert!(!env_example.contains("LLM_HOST"));
+    assert!(!env_example.contains("LLM_PORT"));
 }

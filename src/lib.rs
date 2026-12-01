@@ -1,6 +1,11 @@
 pub mod app;
-pub mod common;
-pub mod domains;
-
-pub use app::build_router;
-pub use common::app_state::AppState;
+pub mod components;
+pub mod config;
+pub mod db;
+pub mod endpoints;
+pub mod error;
+pub mod layouts;
+pub mod models;
+pub mod pages;
+pub mod routes;
+pub mod static_assets;

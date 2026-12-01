@@ -1,23 +1,26 @@
-// src/main.rs
-// Thin server bootstrap — router setup lives in src/app.rs,
-// domain modules live in src/domains/{home,projects,studio,users}/, and shared shell in src/common/.
+use std::time::Duration;
 
-use portfolio_api::common::config::AppConfig;
-use portfolio_api::common::text;
-use portfolio_api::{build_router, AppState};
 use tokio::net::TcpListener;
+use tracing_subscriber::EnvFilter;
+
+use portfolio_api::{app, config, routes};
 
 #[tokio::main]
-async fn main() {
-    let config = AppConfig::load();
-    let bind_addr = format!("{}:{}", config.app_host, config.app_port);
-    let app = build_router(AppState::new(config));
-
-    let listener = TcpListener::bind(&bind_addr).await.unwrap();
-    println!("{} aktif di http://{}", text::APP_TITLE, bind_addr);
-    println!("   -> Portfolio Home     : http://{}/", bind_addr);
-    println!("   -> Projects Catalog   : http://{}/projects", bind_addr);
-    println!("   -> Endpoint API JSON  : http://{}/api/projects", bind_addr);
-
-    axum::serve(listener, app).await.unwrap();
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::from_default_env())
+        .init();
+    let cfg = config::Config::from_env()?;
+    let addr = cfg.address;
+    let base_path = cfg.base_path.clone();
+    let state = app::AppState::connect(cfg).await;
+    tracing::info!(
+        database_mode = state.db.mode_label(),
+        "initialized storage layer"
+    );
+    let router = routes::router(state, base_path)?;
+    let listener = TcpListener::bind(addr).await?;
+    tracing::info!(address = %listener.local_addr()?, "Proa portfolio site listening");
+    let _ = proa::axum::serve(listener, router, Duration::from_secs(30)).await?;
+    Ok(())
 }
