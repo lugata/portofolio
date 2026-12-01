@@ -602,6 +602,25 @@
             return sendAnalyticsToSupabase(bodyText);
         }
 
+        if (route === '/api/contact' && method === 'POST') {
+            const payload = bodyJson();
+            const name = String(payload.name || '').trim().slice(0, 120);
+            const email = String(payload.email || '').trim().slice(0, 160);
+            const message = String(payload.message || '').trim().slice(0, 2000);
+            if (!name || !message || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                return jsonRes({ error: 'Name, valid email, and message are required.' }, 400);
+            }
+            const insRes = await nativeFetch(`${SB_URL}/rest/v1/contact_messages`, {
+                method: 'POST',
+                headers: sbHeaders(null, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+                body: JSON.stringify([{ name, email, message, is_read: false }]),
+            });
+            if (!insRes.ok) {
+                return jsonRes({ error: await insRes.text() }, insRes.status);
+            }
+            return jsonRes({ saved: true, id: 1 }, 201);
+        }
+
         if (route === '/api/animations' && method === 'GET') {
             return jsonRes(await loadStateSnapshot());
         }
@@ -911,6 +930,90 @@
                 nativeFetch(`${SB_URL}/rest/v1/ask_chat_logs?id=gt.0`, { method: 'DELETE', headers: sbHeaders(token) }),
             ]);
             return jsonRes({ cleared: true });
+        }
+
+        if (route === '/api/contact' && method === 'GET') {
+            const res = await nativeFetch(`${SB_URL}/rest/v1/contact_messages?order=id.desc&limit=200`, {
+                headers: sbHeaders(token),
+            });
+            if (res.status === 401) {
+                writeSession(null);
+                return jsonRes({ error: 'Root login required.' }, 401);
+            }
+            if (!res.ok) return jsonRes({ error: await res.text() }, res.status);
+            const rows = await res.json();
+            const messages = (Array.isArray(rows) ? rows : []).map((m) => ({
+                id: Number(m.id),
+                name: String(m.name || ''),
+                email: String(m.email || ''),
+                message: String(m.message || ''),
+                is_read: Boolean(m.is_read),
+                created_at: formatUtc(m.created_at),
+            }));
+            const unread_count = messages.filter((m) => !m.is_read).length;
+            return jsonRes({ unread_count, total: messages.length, messages });
+        }
+
+        if (route === '/api/contact/read-all' && method === 'POST') {
+            const res = await nativeFetch(`${SB_URL}/rest/v1/contact_messages?is_read=eq.false`, {
+                method: 'PATCH',
+                headers: sbHeaders(token, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+                body: JSON.stringify({ is_read: true }),
+            });
+            if (!res.ok) return jsonRes({ error: await res.text() }, res.status);
+            return jsonRes({ unread_count: 0 });
+        }
+
+        const contactReadMatch = route.match(/^\/api\/contact\/(\d+)\/read$/);
+        if (contactReadMatch && method === 'POST') {
+            const id = Number(contactReadMatch[1]);
+            const payload = bodyJson();
+            const is_read = payload.is_read !== undefined ? Boolean(payload.is_read) : true;
+            const res = await nativeFetch(`${SB_URL}/rest/v1/contact_messages?id=eq.${id}`, {
+                method: 'PATCH',
+                headers: sbHeaders(token, { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+                body: JSON.stringify({ is_read }),
+            });
+            if (!res.ok) return jsonRes({ error: await res.text() }, res.status);
+            const rows = await res.json();
+            if (!Array.isArray(rows) || !rows.length) return jsonRes({ error: 'Not found' }, 404);
+            const unreadRes = await nativeFetch(`${SB_URL}/rest/v1/contact_messages?is_read=eq.false&select=id`, {
+                headers: sbHeaders(token),
+            });
+            const unreadRows = unreadRes.ok ? await unreadRes.json() : [];
+            const m = rows[0];
+            return jsonRes({
+                unread_count: Array.isArray(unreadRows) ? unreadRows.length : 0,
+                message: {
+                    id: Number(m.id),
+                    name: String(m.name || ''),
+                    email: String(m.email || ''),
+                    message: String(m.message || ''),
+                    is_read: Boolean(m.is_read),
+                    created_at: formatUtc(m.created_at),
+                },
+            });
+        }
+
+        const contactMatch = route.match(/^\/api\/contact\/(\d+)$/);
+        if (contactMatch && method === 'DELETE') {
+            const id = Number(contactMatch[1]);
+            const delRes = await nativeFetch(`${SB_URL}/rest/v1/contact_messages?id=eq.${id}`, {
+                method: 'DELETE',
+                headers: sbHeaders(token, { Prefer: 'return=representation' }),
+            });
+            if (!delRes.ok) return jsonRes({ error: await delRes.text() }, delRes.status);
+            const deletedRows = await delRes.json();
+            if (!Array.isArray(deletedRows) || !deletedRows.length) return jsonRes({ error: 'Not found' }, 404);
+            const unreadRes = await nativeFetch(`${SB_URL}/rest/v1/contact_messages?is_read=eq.false&select=id`, {
+                headers: sbHeaders(token),
+            });
+            const unreadRows = unreadRes.ok ? await unreadRes.json() : [];
+            return jsonRes({
+                deleted: true,
+                id,
+                unread_count: Array.isArray(unreadRows) ? unreadRows.length : 0,
+            });
         }
 
         return nativeFetch(apiUrl(route), init);

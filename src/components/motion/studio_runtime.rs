@@ -864,8 +864,8 @@ pub fn script() -> &'static str {
                 const active = btn.dataset.manageTab === tab;
                 btn.setAttribute('aria-selected', String(active));
                 btn.className = active
-                    ? 'manage-workspace-tab is-active px-3.5 py-1.5 rounded-full text-xs font-medium bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 cursor-pointer transition-all'
-                    : 'manage-workspace-tab px-3.5 py-1.5 rounded-full text-xs font-medium border border-black/15 dark:border-white/15 text-neutral-700 dark:text-neutral-300 hover:border-black/40 dark:hover:border-white/40 cursor-pointer transition-all';
+                    ? 'manage-workspace-tab is-active px-3.5 py-1.5 rounded-full text-xs font-medium bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 cursor-pointer transition-all inline-flex items-center'
+                    : 'manage-workspace-tab px-3.5 py-1.5 rounded-full text-xs font-medium border border-black/15 dark:border-white/15 text-neutral-700 dark:text-neutral-300 hover:border-black/40 dark:hover:border-white/40 cursor-pointer transition-all inline-flex items-center';
             });
             document.querySelectorAll('[data-manage-panel]').forEach((panel) => {
                 const show = tab === 'all' || panel.dataset.managePanel === tab;
@@ -873,6 +873,9 @@ pub fn script() -> &'static str {
             });
             if (tab === 'analytics' || tab === 'all') {
                 if (typeof refreshAnalyticsDashboard === 'function') refreshAnalyticsDashboard();
+            }
+            if (tab === 'inbox' || tab === 'all') {
+                if (typeof refreshContactInbox === 'function') refreshContactInbox();
             }
         }
 
@@ -1420,6 +1423,9 @@ pub fn script() -> &'static str {
                     if (widget) {
                         widget.classList.toggle('hidden', !session.authenticated);
                     }
+                    if (session.authenticated) {
+                        refreshContactInbox();
+                    }
                 }
                 if (animRes.ok) {
                     const snap = await animRes.json();
@@ -1720,6 +1726,179 @@ pub fn script() -> &'static str {
                 setStudioStatus('Analytics logs cleared');
             } catch (_) {
                 setStudioStatus('Clear logs error');
+            }
+        }
+
+        // =========================================================================
+        // 6C. LET'S TALK INBOX & UNREAD NOTIFICATION BADGES
+        // =========================================================================
+        let __inboxCache = null;
+        let __inboxFilter = 'all';
+
+        function updateInboxBadges(unreadCount) {
+            const count = Math.max(0, Number(unreadCount || 0));
+            document.querySelectorAll('[data-inbox-badge]').forEach((el) => {
+                el.textContent = String(count);
+                el.classList.toggle('hidden', count === 0);
+            });
+            document.querySelectorAll('[data-inbox-notif]').forEach((btn) => {
+                btn.classList.toggle('hidden', count === 0);
+                const lbl = btn.querySelector('[data-inbox-notif-text]');
+                if (lbl) lbl.textContent = `${count} pesan baru`;
+            });
+        }
+
+        function renderContactInbox(data) {
+            __inboxCache = data || { unread_count: 0, total: 0, messages: [] };
+            updateInboxBadges(__inboxCache.unread_count);
+            const listEl = document.getElementById('manage-inbox-list');
+            if (!listEl) return;
+            listEl.replaceChildren();
+
+            const allMsgs = __inboxCache.messages || [];
+            const filtered = __inboxFilter === 'unread' ? allMsgs.filter((m) => !m.is_read) : allMsgs;
+            if (!filtered.length) {
+                const empty = document.createElement('p');
+                empty.className = 'text-xs font-mono text-neutral-500 py-4';
+                empty.textContent = __inboxFilter === 'unread'
+                    ? 'Tidak ada pesan baru yang belum dibaca.'
+                    : "Belum ada pesan masuk dari Let's talk.";
+                listEl.appendChild(empty);
+                return;
+            }
+
+            filtered.forEach((m) => {
+                const card = document.createElement('div');
+                card.id = `manage-inbox-row-${m.id}`;
+                card.className = `rounded-xl border ${m.is_read ? 'border-black/10 dark:border-white/10' : 'border-red-500/35 dark:border-red-400/35'} bg-[#f7f7f5] dark:bg-[#0c0c0f] p-4 space-y-2.5`;
+
+                const top = document.createElement('div');
+                top.className = 'flex flex-wrap items-center justify-between gap-2';
+                const left = document.createElement('div');
+                left.className = 'flex items-center gap-2 flex-wrap min-w-0';
+
+                if (!m.is_read) {
+                    const badge = document.createElement('span');
+                    badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-500/15 text-red-600 dark:text-red-400 text-[10px] font-mono font-semibold';
+                    const dot = document.createElement('span');
+                    dot.className = 'w-1.5 h-1.5 rounded-full bg-red-500';
+                    badge.appendChild(dot);
+                    badge.appendChild(document.createTextNode('NEW'));
+                    left.appendChild(badge);
+                }
+
+                const nameEl = document.createElement('span');
+                nameEl.className = 'text-xs font-bold text-neutral-950 dark:text-white';
+                nameEl.textContent = m.name || 'Visitor';
+                left.appendChild(nameEl);
+
+                const mailEl = document.createElement('a');
+                mailEl.href = `mailto:${m.email || ''}`;
+                mailEl.className = 'text-[11px] font-mono text-neutral-600 dark:text-neutral-400 hover:underline truncate';
+                mailEl.textContent = m.email || '';
+                left.appendChild(mailEl);
+
+                const timeEl = document.createElement('span');
+                timeEl.className = 'text-[10px] font-mono text-neutral-500 shrink-0';
+                timeEl.textContent = m.created_at || '';
+                top.appendChild(left);
+                top.appendChild(timeEl);
+
+                const bodyEl = document.createElement('p');
+                bodyEl.className = 'text-xs text-neutral-800 dark:text-neutral-200 whitespace-pre-line break-words leading-relaxed';
+                bodyEl.textContent = m.message || '';
+
+                const actions = document.createElement('div');
+                actions.className = 'flex items-center justify-end gap-1.5 pt-1 flex-wrap';
+
+                const replyEl = document.createElement('a');
+                replyEl.href = `mailto:${m.email || ''}?subject=${encodeURIComponent('Re: Portfolio Inquiry')}`;
+                replyEl.className = 'px-2.5 py-1 rounded-full border border-black/15 dark:border-white/15 text-[10px] font-mono no-underline hover:opacity-75';
+                replyEl.textContent = 'Reply';
+
+                const readBtn = document.createElement('button');
+                readBtn.type = 'button';
+                readBtn.className = 'px-2.5 py-1 rounded-full border border-black/15 dark:border-white/15 text-[10px] font-mono hover:opacity-75 cursor-pointer';
+                readBtn.textContent = m.is_read ? 'Mark Unread' : 'Mark Read';
+                readBtn.onclick = () => toggleContactRead(m.id, !m.is_read);
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'px-2.5 py-1 rounded-full border border-red-500/30 text-red-600 dark:text-red-400 text-[10px] font-mono hover:bg-red-500/10 cursor-pointer';
+                delBtn.textContent = 'Delete';
+                delBtn.onclick = () => deleteContactMessage(m.id);
+
+                actions.appendChild(replyEl);
+                actions.appendChild(readBtn);
+                actions.appendChild(delBtn);
+
+                card.appendChild(top);
+                card.appendChild(bodyEl);
+                card.appendChild(actions);
+                listEl.appendChild(card);
+            });
+        }
+
+        async function refreshContactInbox() {
+            try {
+                const res = await fetch('/api/contact');
+                if (!res.ok) return;
+                const data = await res.json();
+                renderContactInbox(data);
+            } catch (_) {}
+        }
+
+        function filterContactInbox(mode) {
+            __inboxFilter = mode === 'unread' ? 'unread' : 'all';
+            document.querySelectorAll('[data-inbox-filter]').forEach((btn) => {
+                const active = btn.dataset.inboxFilter === __inboxFilter;
+                btn.className = active
+                    ? 'px-2.5 py-1 rounded-full text-[11px] font-mono bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 cursor-pointer'
+                    : 'px-2.5 py-1 rounded-full text-[11px] font-mono border border-black/15 dark:border-white/15 text-neutral-600 dark:text-neutral-300 cursor-pointer';
+            });
+            if (__inboxCache) renderContactInbox(__inboxCache);
+        }
+
+        async function toggleContactRead(id, isRead) {
+            setStudioStatus(`Updating message #${id}...`);
+            try {
+                const res = await fetch(`/api/contact/${id}/read`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ is_read: Boolean(isRead) }),
+                });
+                if (guardUnauthorized(res)) return;
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                await refreshContactInbox();
+                setStudioStatus(isRead ? `Marked #${id} read` : `Marked #${id} unread`);
+            } catch (_) {
+                setStudioStatus('Inbox update failed');
+            }
+        }
+
+        async function markAllContactsRead() {
+            setStudioStatus('Marking all read...');
+            try {
+                const res = await fetch('/api/contact/read-all', { method: 'POST' });
+                if (guardUnauthorized(res)) return;
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                await refreshContactInbox();
+                setStudioStatus('All messages marked read');
+            } catch (_) {
+                setStudioStatus('Mark all failed');
+            }
+        }
+
+        async function deleteContactMessage(id) {
+            setStudioStatus(`Deleting message #${id}...`);
+            try {
+                const res = await fetch(`/api/contact/${id}`, { method: 'DELETE' });
+                if (guardUnauthorized(res)) return;
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                await refreshContactInbox();
+                setStudioStatus(`Deleted message #${id}`);
+            } catch (_) {
+                setStudioStatus('Delete message failed');
             }
         }
     "###

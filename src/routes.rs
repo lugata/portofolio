@@ -1,5 +1,5 @@
 use axum::{
-    routing::{get, post},
+    routing::{delete, get, post},
     Router,
 };
 use proa::axum::{router_from_spec, FrameworkBuildError, FrameworkBuilder, Route};
@@ -69,6 +69,19 @@ pub fn router(state: AppState, base_path: proa::BasePath) -> Result<Router, Fram
         )
         .route("/api/analytics/ga", post(endpoints::analytics::update_ga))
         .route("/api/analytics/clear", post(endpoints::analytics::clear))
+        .route(
+            "/api/contact",
+            get(endpoints::contacts::list).post(endpoints::contacts::submit),
+        )
+        .route(
+            "/api/contact/read-all",
+            post(endpoints::contacts::mark_all_read),
+        )
+        .route(
+            "/api/contact/{id}/read",
+            post(endpoints::contacts::mark_read),
+        )
+        .route("/api/contact/{id}", delete(endpoints::contacts::delete_one))
         .route("/api/images", get(endpoints::media::list_images))
         .route(
             "/api/images/upload/{target}",

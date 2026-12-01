@@ -20,6 +20,7 @@ pub fn render_floating_studio_drawer_with_copy(_copy: &SiteCopy) -> String {
             >
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                 <span>Studio</span>
+                <span data-inbox-badge class="hidden inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-mono font-bold leading-none">0</span>
             </button>
 
             <div
@@ -33,7 +34,7 @@ pub fn render_floating_studio_drawer_with_copy(_copy: &SiteCopy) -> String {
                         <p class="text-[10px] font-mono text-neutral-500">Softcode Physics Live</p>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <a href="/manage" class="px-2.5 py-1 rounded-full bg-black/[0.06] dark:bg-white/[0.08] text-[10px] font-mono no-underline hover:opacity-80">Full /manage &rarr;</a>
+                        <a href="/manage" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/[0.06] dark:bg-white/[0.08] text-[10px] font-mono no-underline hover:opacity-80"><span>Full /manage &rarr;</span><span data-inbox-badge class="hidden inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-mono font-bold leading-none">0</span></a>
                         <button type="button" onclick="handleRootLogout()" class="px-2 py-1 rounded-full border border-black/15 dark:border-white/15 text-[10px] font-mono hover:opacity-75 cursor-pointer">Logout</button>
                         <button type="button" onclick="toggleMotionStudio(false)" aria-label="Close motion studio" class="w-6 h-6 rounded-full flex items-center justify-center text-neutral-500 hover:text-neutral-950 dark:hover:text-white hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-xs cursor-pointer">&times;</button>
                     </div>

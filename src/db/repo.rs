@@ -7,8 +7,8 @@ use sqlx::{PgPool, Row};
 
 use crate::models::{
     sync_texts_to_profile, AnalyticsDashboard, AnalyticsEvent, AnimationPreset, AskChatLog,
-    GlobalMotionConfig, PathStat, ProfileConfig, Project, SectionAnimation, SectionStat,
-    StudioSnapshot, User, COPY_SPECS,
+    ContactMessage, GlobalMotionConfig, PathStat, ProfileConfig, Project, SectionAnimation,
+    SectionStat, StudioSnapshot, User, COPY_SPECS,
 };
 
 pub async fn load_users(pool: &PgPool) -> Result<Vec<User>, sqlx::Error> {
@@ -656,4 +656,94 @@ pub async fn load_analytics_dashboard_pg(
         recent_chats,
         recent_events,
     })
+}
+
+pub async fn load_contact_messages(pool: &PgPool) -> Result<Vec<ContactMessage>, sqlx::Error> {
+    let rows = sqlx::query(
+        "SELECT id, name, email, message, is_read, created_at \
+         FROM contact_messages \
+         ORDER BY id DESC \
+         LIMIT 200",
+    )
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| {
+            let raw_id: i64 = r.try_get(0).ok()?;
+            let id = u64::try_from(raw_id).ok()?;
+            Some(ContactMessage {
+                id,
+                name: r.try_get(1).unwrap_or_default(),
+                email: r.try_get(2).unwrap_or_default(),
+                message: r.try_get(3).unwrap_or_default(),
+                is_read: r.try_get(4).unwrap_or(false),
+                created_at: r.try_get(5).unwrap_or_default(),
+            })
+        })
+        .collect())
+}
+
+pub async fn insert_contact_message(
+    pool: &PgPool,
+    name: &str,
+    email: &str,
+    message: &str,
+    created_at: &str,
+) -> Result<ContactMessage, sqlx::Error> {
+    let raw_id: i64 = sqlx::query_scalar(
+        "INSERT INTO contact_messages (name, email, message, is_read, created_at) \
+         VALUES ($1, $2, $3, FALSE, $4) RETURNING id",
+    )
+    .bind(name)
+    .bind(email)
+    .bind(message)
+    .bind(created_at)
+    .fetch_one(pool)
+    .await?;
+
+    let id = u64::try_from(raw_id).map_err(|err| sqlx::Error::Decode(Box::new(err)))?;
+    Ok(ContactMessage {
+        id,
+        name: name.to_string(),
+        email: email.to_string(),
+        message: message.to_string(),
+        is_read: false,
+        created_at: created_at.to_string(),
+    })
+}
+
+pub async fn set_contact_message_read(
+    pool: &PgPool,
+    id: u64,
+    is_read: bool,
+) -> Result<bool, sqlx::Error> {
+    let Ok(pg_id) = i64::try_from(id) else {
+        return Ok(false);
+    };
+    let res = sqlx::query("UPDATE contact_messages SET is_read = $1 WHERE id = $2")
+        .bind(is_read)
+        .bind(pg_id)
+        .execute(pool)
+        .await?;
+    Ok(res.rows_affected() > 0)
+}
+
+pub async fn mark_all_contact_messages_read(pool: &PgPool) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE contact_messages SET is_read = TRUE WHERE is_read = FALSE")
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn delete_contact_message(pool: &PgPool, id: u64) -> Result<bool, sqlx::Error> {
+    let Ok(pg_id) = i64::try_from(id) else {
+        return Ok(false);
+    };
+    let res = sqlx::query("DELETE FROM contact_messages WHERE id = $1")
+        .bind(pg_id)
+        .execute(pool)
+        .await?;
+    Ok(res.rows_affected() > 0)
 }

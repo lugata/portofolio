@@ -57,7 +57,7 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
     format!(
         r###"
         <section id="top" data-hero-stage class="relative w-full hero-draft-lines">
-            <div id="about" class="absolute top-[51%] md:top-[95vh] left-0 w-px h-px pointer-events-none" aria-hidden="true"></div>
+            <div id="about" class="absolute top-[55%] md:top-[95vh] left-0 w-px h-px pointer-events-none" aria-hidden="true"></div>
 
             <div data-hero-sticky class="w-full max-w-[1120px] mx-auto px-5 sm:px-8 pt-24 pb-16 flex flex-col justify-center overflow-x-clip">
                 <div data-hero-title class="z-10 text-center will-change-transform">
@@ -72,12 +72,12 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
                     <span data-copy="hero.sub_badge" class="tracking-wide">{sub_badge}</span>
                 </div>
 
-                <div data-hero-cue class="hidden md:flex absolute bottom-7 left-1/2 -translate-x-1/2 items-center gap-2 text-[11px] font-mono text-neutral-500 dark:text-neutral-400 pointer-events-none z-10">
+                <div data-hero-cue class="flex absolute bottom-5 md:bottom-7 left-1/2 -translate-x-1/2 items-center gap-2 text-[11px] font-mono text-neutral-500 dark:text-neutral-400 pointer-events-none z-10">
                     <span data-copy="hero.scroll_cue">{scroll_cue}</span>
                     <span aria-hidden="true">&darr;</span>
                 </div>
 
-                <div class="relative z-20 mt-10 md:mt-0 grid grid-cols-1 md:grid-cols-12 items-center gap-8 md:gap-10">
+                <div class="relative z-20 mt-8 md:mt-0 grid grid-cols-1 md:grid-cols-12 items-center gap-4 sm:gap-5 md:gap-10">
                     <div data-hero-about-left class="md:col-span-4 order-2 md:order-1 space-y-4 will-change-transform">
                         <div class="space-y-1.5">
                             <p data-copy="hero.eyebrow" class="text-[11px] font-mono uppercase tracking-[0.16em] text-neutral-500 dark:text-neutral-400">{eyebrow}</p>
@@ -97,7 +97,7 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
                     <div class="md:col-span-4 order-1 md:order-2 flex justify-center portrait-3d-scene">
                         <div
                             data-hero-portrait
-                            class="portrait-3d-card relative w-[208px] sm:w-[228px] md:w-[clamp(184px,27vh,244px)] aspect-[4/5] rounded-2xl shadow-[0_24px_60px_-20px_rgba(0,0,0,0.35)] dark:shadow-[0_28px_70px_-16px_rgba(0,0,0,0.85)]"
+                            class="portrait-3d-card relative w-[clamp(144px,21vh,196px)] sm:w-[clamp(168px,23vh,214px)] md:w-[clamp(184px,27vh,244px)] aspect-[4/5] rounded-2xl shadow-[0_24px_60px_-20px_rgba(0,0,0,0.35)] dark:shadow-[0_28px_70px_-16px_rgba(0,0,0,0.85)]"
                         >
                             <div class="portrait-3d-face absolute inset-0 rounded-2xl overflow-hidden bg-white dark:bg-[#141418] border border-black/15 dark:border-white/15 flex flex-col justify-end">
                                 <img

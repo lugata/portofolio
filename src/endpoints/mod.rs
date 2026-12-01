@@ -2,6 +2,7 @@ pub mod analytics;
 pub mod animations;
 pub mod ask;
 pub mod auth;
+pub mod contacts;
 pub mod health;
 pub mod media;
 pub mod projects;

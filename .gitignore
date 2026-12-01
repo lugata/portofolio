@@ -2,6 +2,7 @@
 /target/
 /wasm-llm/target/
 /dist/
+/dist/
 **/*.rs.bk
 *.pdb
 

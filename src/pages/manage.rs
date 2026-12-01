@@ -9,9 +9,9 @@ use proa::{
 
 use crate::app::AppState;
 use crate::layouts::{base_layout_with_copy, RootDocument};
-use crate::models::{AnalyticsDashboard, Project, StudioSnapshot};
+use crate::models::{AnalyticsDashboard, ContactMessage, Project, StudioSnapshot};
 use crate::pages::manage_panels::{
-    analytics_panel, login_gate::render_root_login_body, media_panel, physics_panel,
+    analytics_panel, inbox_panel, login_gate::render_root_login_body, media_panel, physics_panel,
     projects_panel, texts_panel, theme_panel, workspace_tabs,
 };
 
@@ -45,7 +45,8 @@ pub async fn handler(State(state): State<AppState>, headers: HeaderMap) -> impl 
     let images = state.projects.all_images();
     let (ga_id, ga_source) = state.effective_ga_id(&snap.texts);
     let analytics = state.analytics.dashboard(ga_id.as_deref(), ga_source).await;
-    let body_html = render_manage_body_with_analytics(&snap, &projects, &images, &analytics);
+    let contacts = state.contacts.list();
+    let body_html = render_manage_body_full(&snap, &projects, &images, &analytics, &contacts);
     RouteResponse::ssr_async(RootDocument::new(
         "Manage Studio",
         snap.texts,
@@ -53,14 +54,16 @@ pub async fn handler(State(state): State<AppState>, headers: HeaderMap) -> impl 
     ))
 }
 
-pub fn render_manage_body_with_analytics(
+pub fn render_manage_body_full(
     snapshot: &StudioSnapshot,
     projects: &[Project],
     images: &HashMap<u64, String>,
     analytics: &AnalyticsDashboard,
+    contacts: &[ContactMessage],
 ) -> String {
     let sections = [
         workspace_tabs::render(&snapshot.texts),
+        inbox_panel::render(contacts),
         analytics_panel::render(analytics),
         physics_panel::render(snapshot),
         theme_panel::render(&snapshot.texts),
@@ -75,6 +78,15 @@ pub fn render_manage_body_with_analytics(
             {perf_ok(UnsafeRaw(&sections))}
         </section>
     })
+}
+
+pub fn render_manage_body_with_analytics(
+    snapshot: &StudioSnapshot,
+    projects: &[Project],
+    images: &HashMap<u64, String>,
+    analytics: &AnalyticsDashboard,
+) -> String {
+    render_manage_body_full(snapshot, projects, images, analytics, &[])
 }
 
 pub fn render_manage_body(

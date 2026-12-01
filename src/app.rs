@@ -5,7 +5,7 @@ use crate::config::Config;
 use crate::db::DbPool;
 use crate::endpoints::auth::AuthStore;
 use crate::models::copy::sanitize_ga_measurement_id;
-use crate::models::{AnalyticsStore, ProjectStore, SiteCopy, StudioStore, UserStore};
+use crate::models::{AnalyticsStore, ContactStore, ProjectStore, SiteCopy, StudioStore, UserStore};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -15,6 +15,7 @@ pub struct AppState {
     pub users: UserStore,
     pub studio: StudioStore,
     pub analytics: AnalyticsStore,
+    pub contacts: ContactStore,
     pub auth: AuthStore,
 }
 
@@ -36,6 +37,7 @@ impl AppState {
         let users = UserStore::from_db(&db).await;
         let studio = StudioStore::with_db(db.clone()).await;
         let analytics = AnalyticsStore::with_db(db.clone());
+        let contacts = ContactStore::with_db(db.clone()).await;
         Self {
             config: Arc::new(config),
             db,
@@ -43,6 +45,7 @@ impl AppState {
             users,
             studio,
             analytics,
+            contacts,
             auth: AuthStore::new(),
         }
     }
@@ -57,6 +60,7 @@ impl AppState {
             users: UserStore::new(),
             studio: StudioStore::new(),
             analytics: AnalyticsStore::new(),
+            contacts: ContactStore::new(),
             auth: AuthStore::new(),
         }
     }

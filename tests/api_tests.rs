@@ -1549,3 +1549,113 @@ async fn test_analytics_tracking_ask_chat_logging_ga4_and_root_guard() {
     assert!(dash_after_clear.contains(r#""unique_visitors":0"#));
     assert!(dash_after_clear.contains(r#""total_chats":0"#));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_lets_talk_contact_inbox_persistence_and_notifications() {
+    let cfg = Config::load();
+    let app = test_app();
+
+    assert_eq!(
+        send(&app, req_get("/api/contact")).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    assert_eq!(
+        send(
+            &app,
+            req_post(
+                "/api/contact",
+                r#"{"name":"Tester","email":"not-an-email","message":"Hello"}"#,
+            )
+        )
+        .await
+        .status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        send(
+            &app,
+            req_post(
+                "/api/contact",
+                r#"{"name":"Tester","email":"tester@example.com","message":"   "}"#,
+            )
+        )
+        .await
+        .status(),
+        StatusCode::BAD_REQUEST
+    );
+
+    let created = send(
+        &app,
+        req_post(
+            "/api/contact",
+            r#"{"name":"Budi","email":"budi@example.com","message":"Halo, mau diskusi proyek Rust."}"#,
+        ),
+    )
+    .await;
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let created_body = body_text(created).await;
+    assert!(created_body.contains(r#""saved":true"#));
+    assert!(created_body.contains(r#""is_read":false"#));
+
+    let cookie_val = login_root_cookie(&app, &cfg).await;
+
+    let inbox_res = send(
+        &app,
+        Request::builder()
+            .uri("/api/contact")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(inbox_res.status(), StatusCode::OK);
+    let inbox_body = body_text(inbox_res).await;
+    assert!(inbox_body.contains(r#""unread_count":1"#));
+    assert!(inbox_body.contains("Halo, mau diskusi proyek Rust."));
+
+    let manage_html = body_text(
+        send(
+            &app,
+            Request::builder()
+                .uri("/manage")
+                .header(header::COOKIE, &cookie_val)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await,
+    )
+    .await;
+    assert!(manage_html.contains("manage-inbox-panel"));
+    assert!(manage_html.contains("data-inbox-badge"));
+    assert!(manage_html.contains("manage-inbox-notif"));
+    assert!(manage_html.contains("budi@example.com"));
+
+    let mark_read = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/contact/1/read")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::from(r#"{"is_read":true}"#))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(mark_read.status(), StatusCode::OK);
+    assert!(body_text(mark_read).await.contains(r#""unread_count":0"#));
+
+    let deleted = send(
+        &app,
+        Request::builder()
+            .method("DELETE")
+            .uri("/api/contact/1")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(deleted.status(), StatusCode::OK);
+    let del_body = body_text(deleted).await;
+    assert!(del_body.contains(r#""deleted":true"#));
+    assert!(del_body.contains(r#""unread_count":0"#));
+}

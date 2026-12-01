@@ -124,24 +124,32 @@ pub fn css() -> &'static str {
         .portrait-3d-face { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
         .portrait-3d-back { transform: rotateY(180deg); }
 
-        /* Pinned Hero -> About stage on Desktop */
+        /* Pinned Hero -> About stage (Mobile & Desktop) */
+        .js [data-hero-stage] { height: 195vh; height: 195svh; }
+        .js [data-hero-sticky] {
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            height: 100svh;
+            padding-top: 0;
+            padding-bottom: 0;
+            overflow: hidden;
+        }
+        .js [data-hero-title] {
+            position: absolute;
+            left: 1.25rem;
+            right: 1.25rem;
+            top: clamp(4.75rem, 11vh, 6.75rem);
+        }
+        .js [data-hero-about-left],
+        .js [data-hero-about-right] { opacity: 0; }
+
         @media (min-width: 768px) {
-            .js [data-hero-stage] { height: 195vh; }
-            .js [data-hero-sticky] {
-                position: sticky;
-                top: 0;
-                height: 100vh;
-                padding-top: 0;
-                padding-bottom: 0;
-            }
             .js [data-hero-title] {
-                position: absolute;
                 left: 2rem;
                 right: 2rem;
                 top: clamp(4.5rem, 11.5vh, 7.5rem);
             }
-            .js [data-hero-about-left],
-            .js [data-hero-about-right] { opacity: 0; }
         }
 
         /* Scroll-Trigger Choreographed Reveals (no-JS stays 100% visible) */
@@ -228,6 +236,17 @@ pub fn css() -> &'static str {
 
         @media (prefers-reduced-motion: reduce) {
             html { scroll-behavior: auto !important; }
+            .js [data-hero-stage] { height: auto; }
+            .js [data-hero-sticky] {
+                position: relative;
+                height: auto;
+                padding-top: 6rem;
+                padding-bottom: 4rem;
+                overflow: visible;
+            }
+            .js [data-hero-title] { position: static; }
+            .js [data-hero-about-left],
+            .js [data-hero-about-right] { opacity: 1; }
         }
     "###
 }

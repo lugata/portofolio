@@ -173,18 +173,39 @@ pub fn script() -> &'static str {
             }
         }
 
-        function handleContactSubmit(e) {
+        async function handleContactSubmit(e) {
             e.preventDefault();
+            const form = document.getElementById('contact-form');
             const targetEmail = (window.__lugataTexts || {})['contact.email'] || 'lugata.ata@gmail.com';
             const name = (document.getElementById('contact-name')?.value || '').trim();
             const email = (document.getElementById('contact-email')?.value || '').trim();
-            const msg = (document.getElementById('contact-msg')?.value || '').trim();
+            const message = (document.getElementById('contact-msg')?.value || '').trim();
             const status = document.getElementById('contact-status');
-            if (!name || !email || !msg) return;
-            const subject = encodeURIComponent(`Portfolio Inquiry from ${name}`);
-            const body = encodeURIComponent(`From: ${name} (${email})\n\n${msg}`);
-            if (status) status.textContent = `Draft ready for ${targetEmail}.`;
-            window.location.href = `mailto:${targetEmail}?subject=${subject}&body=${body}`;
+            const btn = form?.querySelector('button[type="submit"]');
+            if (!name || !email || !message) return;
+
+            if (btn) btn.disabled = true;
+            if (status) status.textContent = 'Mengirim pesan...';
+            try {
+                const res = await fetch('/api/contact', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, email, message }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+                if (form) form.reset();
+                if (status) status.textContent = 'Pesan terkirim ke inbox! Terima kasih — akan segera dibalas.';
+                if (typeof window.__lugataTrack === 'function') {
+                    window.__lugataTrack('click', { section: 'contact', meta: 'contact:submit' });
+                }
+            } catch (err) {
+                if (status) {
+                    status.textContent = `Gagal menyimpan (${err?.message || 'error'}). Bisa kirim langsung ke ${targetEmail}.`;
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+            }
         }
 
         let assistantWorker = null;

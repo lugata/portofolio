@@ -1,4 +1,5 @@
 pub mod analytics;
+pub mod contact;
 pub mod copy;
 pub mod json;
 pub mod project;
@@ -8,6 +9,10 @@ pub mod user;
 
 pub use analytics::{
     AnalyticsDashboard, AnalyticsEvent, AnalyticsStore, AskChatLog, PathStat, SectionStat,
+};
+pub use contact::{
+    contact_list_to_json, sanitize_contact_email, sanitize_contact_text, ContactMessage,
+    ContactStore,
 };
 pub use copy::{SiteCopy, COPY_GROUPS, COPY_SPECS};
 pub use project::{Project, ProjectDomain, ProjectStore};

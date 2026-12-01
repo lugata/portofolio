@@ -103,6 +103,7 @@ pub const COPY_SPECS: &[CopySpec] = &[
     CopySpec { key: "manage.eyebrow", group: "menus", label: "Studio Eyebrow", default: "Softcode Database Studio", multiline: false },
     CopySpec { key: "manage.heading", group: "menus", label: "Studio Heading", default: "Motion & Portfolio Manager", multiline: false },
     CopySpec { key: "tab.manage_all", group: "menus", label: "Studio Tab: All", default: "All Panels", multiline: false },
+    CopySpec { key: "tab.manage_inbox", group: "menus", label: "Studio Tab: Inbox", default: "Inbox", multiline: false },
     CopySpec { key: "tab.manage_motion", group: "menus", label: "Studio Tab: Motion", default: "Motion & Physics", multiline: false },
     CopySpec { key: "tab.manage_theme", group: "menus", label: "Studio Tab: Theme Colors", default: "Theme Colors", multiline: false },
     CopySpec { key: "tab.manage_texts", group: "menus", label: "Studio Tab: Texts", default: "Texts & Menu Tabs", multiline: false },

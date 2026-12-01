@@ -240,7 +240,7 @@ pub fn script() -> &'static str {
 
                 const isDesktop = window.innerWidth >= 768;
                 if (heroStage && heroPortrait) {
-                    if (isDesktop) {
+                    if (!reducedMotion) {
                         const rect = heroStage.getBoundingClientRect();
                         const travel = Math.max(1, heroStage.offsetHeight - window.innerHeight);
                         const p = clamp(-rect.top / travel, 0, 1);
@@ -262,7 +262,9 @@ pub fn script() -> &'static str {
 
                         const pFlip = clamp((p - 0.10) / 0.64, 0, 1);
                         const eFlip = easeInOut(pFlip);
-                        const startY = clamp(window.innerHeight * 0.145, 58, 138);
+                        const startY = isDesktop
+                            ? clamp(window.innerHeight * 0.145, 58, 138)
+                            : clamp(window.innerHeight * 0.11, 34, 88);
                         const curY = startY * (1 - eFlip);
                         const flipDeg = Number(window.__lugataMotionConfig?.hero_flip_deg ?? 360);
                         const rotY = eFlip * flipDeg;
@@ -273,12 +275,16 @@ pub fn script() -> &'static str {
                         const eIn = easeInOut(pIn);
                         if (heroAboutLeft) {
                             heroAboutLeft.style.opacity = String(eIn.toFixed(3));
-                            heroAboutLeft.style.transform = `translate3d(${(-36 * (1 - eIn)).toFixed(1)}px, 0, 0)`;
+                            heroAboutLeft.style.transform = isDesktop
+                                ? `translate3d(${(-36 * (1 - eIn)).toFixed(1)}px, 0, 0)`
+                                : `translate3d(0, ${(20 * (1 - eIn)).toFixed(1)}px, 0)`;
                             heroAboutLeft.style.pointerEvents = pIn > 0.4 ? 'auto' : 'none';
                         }
                         if (heroAboutRight) {
                             heroAboutRight.style.opacity = String(eIn.toFixed(3));
-                            heroAboutRight.style.transform = `translate3d(${(36 * (1 - eIn)).toFixed(1)}px, 0, 0)`;
+                            heroAboutRight.style.transform = isDesktop
+                                ? `translate3d(${(36 * (1 - eIn)).toFixed(1)}px, 0, 0)`
+                                : `translate3d(0, ${(20 * (1 - eIn)).toFixed(1)}px, 0)`;
                             heroAboutRight.style.pointerEvents = pIn > 0.4 ? 'auto' : 'none';
                         }
                     } else {

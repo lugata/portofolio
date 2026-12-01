@@ -1,5 +1,6 @@
 pub mod analytics_panel;
 pub mod floating_drawer;
+pub mod inbox_panel;
 pub mod login_gate;
 pub mod media_panel;
 pub mod physics_panel;
