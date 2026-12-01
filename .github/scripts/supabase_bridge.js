@@ -344,7 +344,32 @@
         return d.toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
     }
 
-    async function sendAnalyticsToSupabase(rawBody) {
+    const analyticsQueues = { analytics_events: [], ask_chat_logs: [] };
+    const analyticsTimers = { analytics_events: null, ask_chat_logs: null };
+
+    async function flushAnalyticsQueue(table, attempt = 0) {
+        if (analyticsTimers[table]) {
+            clearTimeout(analyticsTimers[table]);
+            analyticsTimers[table] = null;
+        }
+        const batch = analyticsQueues[table].splice(0, analyticsQueues[table].length);
+        if (!batch.length || navigator.onLine === false) return;
+        try {
+            await nativeFetch(`${SB_URL}/rest/v1/${table}`, {
+                method: 'POST',
+                headers: sbHeaders(null, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+                body: JSON.stringify(batch),
+                keepalive: true,
+            });
+        } catch (_) {
+            if (attempt < 1 && document.visibilityState === 'visible' && navigator.onLine !== false) {
+                analyticsQueues[table].unshift(...batch);
+                setTimeout(() => { flushAnalyticsQueue(table, attempt + 1); }, 1500);
+            }
+        }
+    }
+
+    async function sendAnalyticsToSupabase(rawBody, immediate = false) {
         let payload;
         try {
             payload = typeof rawBody === 'string' ? JSON.parse(rawBody) : rawBody;
@@ -378,14 +403,14 @@
                 device: String(payload.device || 'desktop').slice(0, 16),
                 meta: String(payload.meta || '').slice(0, 200),
             };
-        try {
-            await nativeFetch(`${SB_URL}/rest/v1/${table}`, {
-                method: 'POST',
-                headers: sbHeaders(null, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
-                body: JSON.stringify([row]),
-                keepalive: true,
-            });
-        } catch (_) {}
+        if (navigator.onLine !== false) {
+            analyticsQueues[table].push(row);
+            if (immediate) {
+                await flushAnalyticsQueue(table);
+            } else if (!analyticsTimers[table]) {
+                analyticsTimers[table] = setTimeout(() => { flushAnalyticsQueue(table); }, 100);
+            }
+        }
         return jsonRes({ recorded: true, id: 1 }, 202);
     }
 
@@ -918,9 +943,9 @@
                 }
                 if (path === '/api/analytics/event') {
                     if (typeof data === 'string') {
-                        sendAnalyticsToSupabase(data);
+                        sendAnalyticsToSupabase(data, true).catch(() => {});
                     } else if (data instanceof Blob) {
-                        data.text().then((txt) => sendAnalyticsToSupabase(txt));
+                        data.text().then((txt) => sendAnalyticsToSupabase(txt, true)).catch(() => {});
                     }
                     return true;
                 }
