@@ -21,8 +21,10 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 http-body-util = "0.1"
 tower = { version = "0.5", features = ["util"] }
 
+# Speed up dependency compilation in development
 [profile.dev.package."*"]
 debug = 0
+opt-level = 3
 
 [profile.release]
 lto = "thin"
