@@ -1,6 +1,7 @@
 # Rust & Cargo
 /target/
 /wasm-llm/target/
+/dist/
 **/*.rs.bk
 *.pdb
 

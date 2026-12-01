@@ -1,5 +1,6 @@
 target/
 wasm-llm/target/
+dist/
 .git/
 .github/
 .env

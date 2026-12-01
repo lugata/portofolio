@@ -1,0 +1,112 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Cache Cargo & target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-pages-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-pages-
+
+      - name: Build release binary
+        env:
+          CARGO_INCREMENTAL: "0"
+        run: cargo build --release --locked --bin portfolio-api
+
+      - name: Export static site
+        env:
+          PAGES_BASE_PATH: ${{ vars.PAGES_BASE_PATH }}
+          GA_MEASUREMENT_ID: ${{ vars.GA_MEASUREMENT_ID }}
+        run: |
+          set -euo pipefail
+          BASE_PATH="${PAGES_BASE_PATH:-/portofolio}"
+          if [ "$BASE_PATH" = "/" ]; then
+            BASE_PATH=""
+          fi
+
+          PROA_HOST=127.0.0.1 \
+          PORT=3000 \
+          PROA_BASE_PATH="$BASE_PATH" \
+          DB_HOST=127.0.0.1 \
+          DB_PORT=1 \
+          APP_ENV=production \
+          ./target/release/portfolio-api &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/healthz >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "portfolio-api failed to become healthy" >&2
+            exit 1
+          fi
+
+          python3 .github/scripts/export_static.py \
+            --base-url http://127.0.0.1:3000 \
+            --base-path "$BASE_PATH" \
+            --out dist
+
+          for f in \
+            dist/index.html \
+            dist/projects/index.html \
+            dist/static/styles.css \
+            dist/static/wasm/lugata_llm_bg.wasm \
+            dist/assets/images/portrait.png \
+            dist/api/ask/context \
+            dist/api/projects/1; do
+            if [ ! -s "$f" ]; then
+              echo "Missing or empty exported file: $f" >&2
+              exit 1
+            fi
+          done
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
