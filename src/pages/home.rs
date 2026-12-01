@@ -129,11 +129,11 @@ pub async fn handler(
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, AppError> {
     let page = HomePage::from_state(&state);
-    let html = RouteResponse::ssr_async(RootDocument::new(
-        "Home",
-        page.texts.clone(),
-        proa::to_async(page.clone()),
-    ));
+    let (ga_id, _) = state.effective_ga_id(&page.texts);
+    let html = RouteResponse::ssr_async(
+        RootDocument::new("Home", page.texts.clone(), proa::to_async(page.clone()))
+            .with_ga_measurement_id(ga_id),
+    );
     Ok(negotiate(
         &headers,
         html,

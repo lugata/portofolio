@@ -1,3 +1,4 @@
+mod analytics_client;
 mod bench_runtime;
 mod footer_game;
 mod rk4_spring;
@@ -16,6 +17,7 @@ static COMBINED_SCRIPT: LazyLock<String> = LazyLock::new(|| {
         studio_runtime::script(),
         footer_game::script(),
         scroll_engine::script(),
+        analytics_client::script(),
     ]
     .join("\n")
 });

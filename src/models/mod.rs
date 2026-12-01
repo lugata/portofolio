@@ -1,3 +1,4 @@
+pub mod analytics;
 pub mod copy;
 pub mod json;
 pub mod project;
@@ -5,6 +6,9 @@ pub mod studio;
 pub mod text;
 pub mod user;
 
+pub use analytics::{
+    AnalyticsDashboard, AnalyticsEvent, AnalyticsStore, AskChatLog, PathStat, SectionStat,
+};
 pub use copy::{SiteCopy, COPY_GROUPS, COPY_SPECS};
 pub use project::{Project, ProjectDomain, ProjectStore};
 pub use studio::{

@@ -29,12 +29,16 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
     let projects = state.projects.find_all();
     let images = state.projects.all_images();
     let texts = state.studio.snapshot().texts;
+    let (ga_id, _) = state.effective_ga_id(&texts);
     let body_html = project_list_body_with_state(&projects, &images, &texts);
-    RouteResponse::ssr_async(RootDocument::new(
-        "Projects",
-        texts,
-        proa::to_async(ProjectsPage { body_html }),
-    ))
+    RouteResponse::ssr_async(
+        RootDocument::new(
+            "Projects",
+            texts,
+            proa::to_async(ProjectsPage { body_html }),
+        )
+        .with_ga_measurement_id(ga_id),
+    )
 }
 
 pub fn domain_filter_bar(projects: &[Project]) -> String {

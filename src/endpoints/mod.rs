@@ -1,3 +1,4 @@
+pub mod analytics;
 pub mod animations;
 pub mod ask;
 pub mod auth;

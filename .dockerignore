@@ -1,0 +1,13 @@
+target/
+wasm-llm/target/
+.git/
+.github/
+.env
+.env.*
+.env copy.example
+Dauw Bastha Fiastat Lugata - Portofolio 2024 (Terbaru).pdf
+docs/
+tests/
+.taste-skill/
+${workspace.path}/
+*.md

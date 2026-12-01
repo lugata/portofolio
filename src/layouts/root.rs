@@ -10,7 +10,7 @@ use proa::{
 use crate::components::footer::render_footer_with_copy;
 use crate::components::motion::{motion_script, motion_styles};
 use crate::components::navbar::render_navbar_with_copy;
-use crate::models::copy::sanitize_hex_color;
+use crate::models::copy::{sanitize_ga_measurement_id, sanitize_hex_color};
 use crate::models::SiteCopy;
 use crate::pages::manage_panels::floating_drawer::render_floating_studio_drawer_with_copy;
 
@@ -67,12 +67,23 @@ fn render_theme_style_tag(copy: &SiteCopy) -> String {
     )
 }
 
+fn render_ga4_head_tags(ga_id: Option<&str>) -> String {
+    let Some(clean_id) = ga_id.and_then(sanitize_ga_measurement_id) else {
+        return String::new();
+    };
+    // proa-perf-ok: pre-validated Google Analytics 4 gtag snippet (G-[A-Z0-9]{6,20})
+    format!(
+        r#"<script async src="https://www.googletagmanager.com/gtag/js?id={clean_id}"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','{clean_id}',{{anonymize_ip:true}});</script>"#
+    )
+}
+
 /// Official `hello-proa` pattern RootDocument implementing `WebRender<L>` with `html!`
 /// and Managed PublicAssets resolution (`cx.url(...)`) + complete portfolio shell.
 pub struct RootDocument<C> {
     pub title: &'static str,
     pub copy: SiteCopy,
     pub content: C,
+    pub ga_measurement_id: Option<String>,
 }
 
 impl<C> RootDocument<C> {
@@ -81,7 +92,13 @@ impl<C> RootDocument<C> {
             title,
             copy,
             content,
+            ga_measurement_id: None,
         }
+    }
+
+    pub fn with_ga_measurement_id(mut self, ga_id: Option<String>) -> Self {
+        self.ga_measurement_id = ga_id;
+        self
     }
 }
 
@@ -99,11 +116,13 @@ where
                 title,
                 copy,
                 content,
+                ga_measurement_id,
             } = self;
             let navbar_html = render_navbar_with_copy(&copy);
             let studio_drawer_html = render_floating_studio_drawer_with_copy(&copy);
             let footer_html = render_footer_with_copy(&copy);
             let theme_style_tag = render_theme_style_tag(&copy);
+            let ga_head_tags = render_ga4_head_tags(ga_measurement_id.as_deref());
 
             let (favicon, stylesheet, llm_worker, llm_js, llm_wasm) =
                 if cx.request().has_public_assets() {
@@ -149,6 +168,7 @@ where
                             href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800;900&family=Geist+Mono:wght@400;500;600;700&display=swap"
                             rel="stylesheet"
                         />
+                        {perf_ok(UnsafeRaw(&ga_head_tags))}
                         {StaticRaw(THEME_BOOT_TAG)}
                         {perf_ok(UnsafeRaw(&theme_style_tag))}
                         {perf_ok(UnsafeRaw(MOTION_HEAD_TAGS.as_str()))}

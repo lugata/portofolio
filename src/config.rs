@@ -2,6 +2,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use crate::db::PgConfig;
+use crate::models::copy::sanitize_ga_measurement_id;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -10,6 +11,7 @@ pub struct Config {
     pub app_host: String,
     pub app_port: u16,
     pub app_env: String,
+    pub database_url: Option<String>,
     pub db_host: String,
     pub db_port: u16,
     pub db_user: String,
@@ -25,6 +27,7 @@ pub struct Config {
     pub image_private_path: String,
     pub root_username: String,
     pub root_password: String,
+    pub ga_measurement_id: String,
 }
 
 impl Config {
@@ -45,6 +48,10 @@ impl Config {
             std::env::var(key).unwrap_or_else(|_| default.to_string())
         };
         let redis_pass = get("REDIS_PASSWORD", "");
+        let database_url = std::env::var("DATABASE_URL")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
 
         Ok(Self {
             address: SocketAddr::new(ip, app_port),
@@ -52,6 +59,7 @@ impl Config {
             app_host,
             app_port,
             app_env: get("APP_ENV", "development"),
+            database_url,
             db_host: get("DB_HOST", "127.0.0.1"),
             db_port: get("DB_PORT", "5432").parse().unwrap_or(5432),
             db_user: get("DB_USER", "postgres"),
@@ -71,6 +79,8 @@ impl Config {
             image_private_path: get("IMAGE_PRIVATE_PATH", "storage/private/images"),
             root_username: get("ROOT_USERNAME", "root"),
             root_password: get("ROOT_PASSWORD", "root2026"),
+            ga_measurement_id: sanitize_ga_measurement_id(&get("GA_MEASUREMENT_ID", ""))
+                .unwrap_or_default(),
         })
     }
 
@@ -81,6 +91,7 @@ impl Config {
             app_host: "127.0.0.1".to_string(),
             app_port: 3000,
             app_env: "development".to_string(),
+            database_url: None,
             db_host: "127.0.0.1".to_string(),
             db_port: 5432,
             db_user: "postgres".to_string(),
@@ -96,6 +107,7 @@ impl Config {
             image_private_path: "storage/private/images".to_string(),
             root_username: "root".to_string(),
             root_password: "root2026".to_string(),
+            ga_measurement_id: String::new(),
         })
     }
 
@@ -111,6 +123,9 @@ impl Config {
     }
 
     pub fn db_url(&self) -> String {
+        if let Some(url) = &self.database_url {
+            return url.clone();
+        }
         format!(
             "postgres://{}:{}@{}:{}/{}",
             self.db_user, self.db_password, self.db_host, self.db_port, self.db_name

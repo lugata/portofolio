@@ -12,6 +12,7 @@ pub fn script() -> &'static str {
             initScrollEngine();
             initSpringBench();
             if (typeof initMotionStudio === 'function') initMotionStudio();
+            if (typeof initAnalyticsTracker === 'function') initAnalyticsTracker();
 
             if (window.location.pathname.startsWith('/projects') && /^#project-\d+$/.test(window.location.hash)) {
                 const id = window.location.hash.replace('#project-', '');

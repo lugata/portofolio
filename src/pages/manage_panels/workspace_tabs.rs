@@ -8,6 +8,7 @@ pub fn render(copy: &SiteCopy) -> String {
     let manage_heading = copy.esc("manage.heading");
     let workspace_tabs: String = [
         ("all", "tab.manage_all"),
+        ("analytics", "tab.manage_analytics"),
         ("motion", "tab.manage_motion"),
         ("theme", "tab.manage_theme"),
         ("texts", "tab.manage_texts"),

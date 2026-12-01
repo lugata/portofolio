@@ -1302,4 +1302,250 @@ async fn test_ask_lugata_mini_rag_context_and_safety() {
     let env_example = std::fs::read_to_string(".env.example").expect("read .env.example");
     assert!(!env_example.contains("LLM_HOST"));
     assert!(!env_example.contains("LLM_PORT"));
+    assert!(env_example.contains("GA_MEASUREMENT_ID="));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_analytics_tracking_ask_chat_logging_ga4_and_root_guard() {
+    use portfolio_api::models::copy::sanitize_ga_measurement_id;
+
+    assert!(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/database/migrations/0008_create_analytics_and_chat_logs.sql"
+    ))
+    .exists());
+    assert_eq!(
+        sanitize_ga_measurement_id(" g-lugata2026 ").as_deref(),
+        Some("G-LUGATA2026")
+    );
+    for bad in ["", "UA-12345-1", "G-SHORT", "G-<script>", "G-ABC DEF12"] {
+        assert!(
+            sanitize_ga_measurement_id(bad).is_none(),
+            "Must reject {bad}"
+        );
+    }
+
+    let cfg = Config::load();
+    let app = test_app();
+
+    assert_eq!(
+        send(&app, req_get("/api/analytics/dashboard"))
+            .await
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        send(
+            &app,
+            req_post(
+                "/api/analytics/ga",
+                r#"{"ga_measurement_id":"G-LUGATA2026"}"#
+            )
+        )
+        .await
+        .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        send(&app, req_post("/api/analytics/clear", ""))
+            .await
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    // Reject oversized (>8KB), invalid event_type, /manage tracking, and cross-site CSRF
+    let big_payload = format!(
+        r#"{{"visitor_id":"v_big","event_type":"pageview","path":"/","meta":"{}"}}"#,
+        "x".repeat(9000)
+    );
+    assert_eq!(
+        send(&app, req_post("/api/analytics/event", big_payload))
+            .await
+            .status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    assert_eq!(
+        send(
+            &app,
+            req_post(
+                "/api/analytics/event",
+                r#"{"visitor_id":"v_1","event_type":"evil_evt","path":"/"}"#,
+            )
+        )
+        .await
+        .status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        send(
+            &app,
+            req_post(
+                "/api/analytics/event",
+                r#"{"visitor_id":"v_1","event_type":"pageview","path":"/manage"}"#,
+            )
+        )
+        .await
+        .status(),
+        StatusCode::BAD_REQUEST
+    );
+    let csrf_res = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/analytics/event")
+            .header("sec-fetch-site", "cross-site")
+            .body(Body::from(
+                r#"{"visitor_id":"v_1","event_type":"pageview","path":"/"}"#,
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(csrf_res.status(), StatusCode::FORBIDDEN);
+
+    // Record visitor 1 telemetry + Ask Lugata transcript with XSS attempt
+    for payload in [
+        r#"{"visitor_id":"v_one","session_id":"s_one","event_type":"pageview","path":"/","section":"top","scroll_pct":10,"device":"desktop"}"#,
+        r#"{"visitor_id":"v_one","session_id":"s_one","event_type":"scroll","path":"/","section":"projects","scroll_pct":50,"device":"desktop","meta":"milestone:50%"}"#,
+        r#"{"visitor_id":"v_one","session_id":"s_one","event_type":"section_dwell","path":"/","section":"credentials","scroll_pct":75,"duration_ms":14500,"device":"desktop"}"#,
+        r#"{"visitor_id":"v_one","session_id":"s_one","event_type":"ask_chat","path":"/","section":"contact","scroll_pct":95,"device":"desktop","prompt":"skripsi anda? <script>alert(1)</script>","reply":"Bening App di Juara Android 2024","engine":"rust-wasm-micro-lm","latency_ms":12}"#,
+        r#"{"visitor_id":"v_two","session_id":"s_two","event_type":"pageview","path":"/projects","section":"top","scroll_pct":40,"device":"mobile"}"#,
+    ] {
+        let res = send(&app, req_post("/api/analytics/event", payload)).await;
+        assert_eq!(
+            res.status(),
+            StatusCode::ACCEPTED,
+            "Failed payload: {payload}"
+        );
+    }
+
+    let cookie_val = login_root_cookie(&app, &cfg).await;
+    let dash_res = send(
+        &app,
+        Request::builder()
+            .uri("/api/analytics/dashboard")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(dash_res.status(), StatusCode::OK);
+    let dash_json = body_text(dash_res).await;
+    for expected in [
+        r#""unique_visitors":2"#,
+        r#""total_visits":2"#,
+        r#""total_pageviews":2"#,
+        r#""total_chats":1"#,
+        r#""section":"credentials""#,
+        r#""total_dwell_ms":14500"#,
+        "Bening App di Juara Android 2024",
+    ] {
+        assert!(
+            dash_json.contains(expected),
+            "Missing {expected} in dashboard JSON: {dash_json}"
+        );
+    }
+
+    // Verify /manage SSR escapes logged prompt & hides XSS
+    let manage_res = send(
+        &app,
+        Request::builder()
+            .uri("/manage")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(manage_res.status(), StatusCode::OK);
+    let manage_html = body_text(manage_res).await;
+    assert!(manage_html.contains("data-manage-panel=\"analytics\""));
+    assert!(manage_html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert!(!manage_html.contains("skripsi anda? <script>alert(1)</script>"));
+    assert!(!manage_html.contains("googletagmanager.com/gtag/js"));
+
+    // Configure GA4 Measurement ID via root endpoint
+    let bad_ga = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/analytics/ga")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::from(r#"{"ga_measurement_id":"G-BAD<script>"}"#))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(bad_ga.status(), StatusCode::BAD_REQUEST);
+
+    let ok_ga = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/analytics/ga")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::from(r#"{"ga_measurement_id":"g-lugata2026"}"#))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ok_ga.status(), StatusCode::OK);
+    let ok_ga_body = body_text(ok_ga).await;
+    assert!(ok_ga_body.contains(r#""ga_measurement_id":"G-LUGATA2026""#));
+    assert!(ok_ga_body.contains(r#""active":true"#));
+
+    let home_html = body_text(send(&app, req_get("/")).await).await;
+    assert!(home_html.contains("https://www.googletagmanager.com/gtag/js?id=G-LUGATA2026"));
+    let projects_html = body_text(send(&app, req_get("/projects")).await).await;
+    assert!(projects_html.contains("https://www.googletagmanager.com/gtag/js?id=G-LUGATA2026"));
+    let manage_after_ga = body_text(
+        send(
+            &app,
+            Request::builder()
+                .uri("/manage")
+                .header(header::COOKIE, &cookie_val)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await,
+    )
+    .await;
+    assert!(!manage_after_ga.contains("googletagmanager.com/gtag/js"));
+
+    // Clear GA4 & analytics logs
+    let clear_ga = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/analytics/ga")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::from(r#"{"ga_measurement_id":""}"#))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(clear_ga.status(), StatusCode::OK);
+    let home_cleared = body_text(send(&app, req_get("/")).await).await;
+    assert!(!home_cleared.contains("googletagmanager.com/gtag/js"));
+
+    let clear_logs = send(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/analytics/clear")
+            .header(header::COOKIE, &cookie_val)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(clear_logs.status(), StatusCode::OK);
+    let dash_after_clear = body_text(
+        send(
+            &app,
+            Request::builder()
+                .uri("/api/analytics/dashboard")
+                .header(header::COOKIE, &cookie_val)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await,
+    )
+    .await;
+    assert!(dash_after_clear.contains(r#""unique_visitors":0"#));
+    assert!(dash_after_clear.contains(r#""total_chats":0"#));
 }

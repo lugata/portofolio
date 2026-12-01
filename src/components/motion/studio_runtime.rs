@@ -871,6 +871,9 @@ pub fn script() -> &'static str {
                 const show = tab === 'all' || panel.dataset.managePanel === tab;
                 panel.classList.toggle('hidden', !show);
             });
+            if (tab === 'analytics' || tab === 'all') {
+                if (typeof refreshAnalyticsDashboard === 'function') refreshAnalyticsDashboard();
+            }
         }
 
         let __activeCopyGroup = 'menus';
@@ -1444,7 +1447,280 @@ pub fn script() -> &'static str {
                         });
                     }
                 }
+                if (document.getElementById('manage-analytics-panel')) {
+                    refreshAnalyticsDashboard();
+                }
             } catch (_) {}
+        }
+
+        // =========================================================================
+        // 6B. ANALYTICS, ASK LUGATA LOGS & GA4 MEASUREMENT ID DASHBOARD
+        // =========================================================================
+        let __analyticsCache = null;
+        let __analyticsEventFilter = 'all';
+
+        function fmtAnDwell(ms) {
+            const n = Number(ms || 0);
+            if (n >= 60000) return `${Math.floor(n / 60000)}m ${Math.floor((n % 60000) / 1000)}s`;
+            if (n >= 1000) return `${(n / 1000).toFixed(1)}s`;
+            return `${Math.round(n)}ms`;
+        }
+
+        function shortAnId(raw) {
+            const s = String(raw || '').trim();
+            return s.length <= 14 ? s : s.slice(0, 14);
+        }
+
+        function makeEl(tag, cls, text) {
+            const el = document.createElement(tag);
+            if (cls) el.className = cls;
+            if (text !== undefined) el.textContent = String(text);
+            return el;
+        }
+
+        function renderBarRow(leftText, rightText, pctVal) {
+            const wrap = makeEl('div', 'space-y-1');
+            const head = makeEl('div', 'flex items-center justify-between gap-2 text-[11px] font-mono');
+            head.appendChild(makeEl('span', 'font-semibold text-neutral-900 dark:text-neutral-100', leftText));
+            head.appendChild(makeEl('span', 'text-neutral-500 tabular-nums', rightText));
+            const track = makeEl('div', 'h-1.5 w-full rounded-full bg-black/[0.06] dark:bg-white/[0.08] overflow-hidden');
+            const fill = makeEl('div', 'h-full rounded-full bg-emerald-500');
+            fill.style.width = `${Math.min(100, Math.max(0, Number(pctVal || 0)))}%`;
+            track.appendChild(fill);
+            wrap.appendChild(head);
+            wrap.appendChild(track);
+            return wrap;
+        }
+
+        function renderAnalyticsChats() {
+            const tbody = document.getElementById('analytics-chats-tbody');
+            if (!tbody || !__analyticsCache) return;
+            const q = (document.getElementById('analytics-chat-search')?.value || '').trim().toLowerCase();
+            const chats = (__analyticsCache.recent_chats || []).filter((c) => {
+                if (!q) return true;
+                return (c.prompt || '').toLowerCase().includes(q)
+                    || (c.reply || '').toLowerCase().includes(q)
+                    || (c.visitor_id || '').toLowerCase().includes(q);
+            });
+            tbody.replaceChildren();
+            if (!chats.length) {
+                const tr = document.createElement('tr');
+                const td = makeEl('td', 'py-4 text-center text-xs font-mono text-neutral-500', 'No matching Ask Lugata logs.');
+                td.colSpan = 5;
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+                return;
+            }
+            chats.forEach((c) => {
+                const tr = makeEl('tr', 'border-b border-black/[0.06] dark:border-white/[0.06] align-top');
+                tr.appendChild(makeEl('td', 'py-2.5 pr-3 text-[10px] font-mono text-neutral-500 whitespace-nowrap', c.created_at || ''));
+                const tdId = makeEl('td', 'py-2.5 pr-3 text-[10px] font-mono text-neutral-600 dark:text-neutral-300 whitespace-nowrap');
+                tdId.appendChild(document.createTextNode(shortAnId(c.visitor_id)));
+                tdId.appendChild(document.createElement('br'));
+                tdId.appendChild(makeEl('span', 'opacity-60', shortAnId(c.session_id)));
+                tr.appendChild(tdId);
+                tr.appendChild(makeEl('td', 'py-2.5 pr-3 text-[10px] font-mono text-neutral-600 dark:text-neutral-400 whitespace-nowrap', `${c.path || '/'} (${c.latency_ms || 0}ms)`));
+                tr.appendChild(makeEl('td', 'py-2.5 pr-3 text-xs text-neutral-950 dark:text-white break-words max-w-[240px]', c.prompt || ''));
+                tr.appendChild(makeEl('td', 'py-2.5 text-xs text-neutral-600 dark:text-neutral-300 break-words max-w-[360px]', c.reply || ''));
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderAnalyticsEvents() {
+            const tbody = document.getElementById('analytics-events-tbody');
+            if (!tbody || !__analyticsCache) return;
+            const list = (__analyticsCache.recent_events || []).filter((e) => __analyticsEventFilter === 'all' || e.event_type === __analyticsEventFilter);
+            tbody.replaceChildren();
+            if (!list.length) {
+                const tr = document.createElement('tr');
+                const td = makeEl('td', 'py-4 text-center text-xs font-mono text-neutral-500', 'No matching telemetry events.');
+                td.colSpan = 7;
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+                return;
+            }
+            list.forEach((e) => {
+                const tr = makeEl('tr', 'border-b border-black/[0.06] dark:border-white/[0.06]');
+                tr.appendChild(makeEl('td', 'py-2 pr-3 text-[10px] font-mono text-neutral-500 whitespace-nowrap', e.created_at || ''));
+                tr.appendChild(makeEl('td', 'py-2 pr-3 text-[10px] font-mono text-neutral-600 dark:text-neutral-300 whitespace-nowrap', `${shortAnId(e.visitor_id)} (${e.device || 'desktop'})`));
+                tr.appendChild(makeEl('td', 'py-2 pr-3 text-[10px] font-mono font-semibold text-neutral-900 dark:text-white whitespace-nowrap', e.event_type || ''));
+                tr.appendChild(makeEl('td', 'py-2 pr-3 text-[10px] font-mono text-neutral-600 dark:text-neutral-400 whitespace-nowrap', e.path || '/'));
+                tr.appendChild(makeEl('td', 'py-2 pr-3 text-[10px] font-mono text-neutral-600 dark:text-neutral-400 whitespace-nowrap', e.section || '-'));
+                const dwellStr = Number(e.duration_ms || 0) > 0 ? fmtAnDwell(e.duration_ms) : '-';
+                tr.appendChild(makeEl('td', 'py-2 pr-3 text-[10px] font-mono text-neutral-600 dark:text-neutral-400 text-right tabular-nums whitespace-nowrap', `${e.scroll_pct || 0}% / ${dwellStr}`));
+                tr.appendChild(makeEl('td', 'py-2 text-[11px] font-mono text-neutral-500 truncate max-w-[260px]', e.meta || ''));
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderAnalyticsDashboard(data) {
+            if (!data) return;
+            __analyticsCache = data;
+            const setKpi = (key, val) => {
+                document.querySelectorAll(`[data-an-kpi="${key}"]`).forEach((el) => { el.textContent = String(val); });
+            };
+            setKpi('unique_visitors', data.unique_visitors ?? 0);
+            setKpi('total_visits', data.total_visits ?? 0);
+            setKpi('total_pageviews', data.total_pageviews ?? 0);
+            setKpi('avg_dwell', fmtAnDwell(data.avg_session_dwell_ms ?? 0));
+            setKpi('avg_scroll', `${data.avg_max_scroll_pct ?? 0}%`);
+            setKpi('total_chats', data.total_chats ?? 0);
+            document.querySelectorAll('[data-an-sub="total_pageviews"]').forEach((el) => {
+                el.textContent = `${data.total_events ?? 0} total events`;
+            });
+            document.querySelectorAll('[data-an-storage-badge]').forEach((el) => {
+                el.textContent = data.storage_mode === 'postgresql' ? 'PostgreSQL' : 'Memory Fallback';
+            });
+            document.querySelectorAll('[data-an-ga-badge]').forEach((el) => {
+                const gid = data.ga_measurement_id || '';
+                el.textContent = gid ? `GA4 Active: ${gid}` : 'GA4 Not Configured';
+                el.className = gid
+                    ? 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                    : 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-black/[0.05] dark:bg-white/[0.08] text-neutral-600 dark:text-neutral-300';
+            });
+            const gaInput = document.getElementById('ga-measurement-id-input');
+            if (gaInput && document.activeElement !== gaInput) {
+                gaInput.value = data.ga_measurement_id || '';
+            }
+
+            const secEl = document.getElementById('analytics-sections-list');
+            if (secEl) {
+                const secs = data.sections || [];
+                secEl.replaceChildren();
+                if (!secs.length) {
+                    secEl.appendChild(makeEl('p', 'text-xs font-mono text-neutral-500 py-4', 'No section dwell recorded yet - browse and scroll the portfolio to capture real section timing.'));
+                } else {
+                    const maxDwell = Math.max(1, ...secs.map((s) => Number(s.total_dwell_ms || 0)));
+                    secs.forEach((s) => {
+                        const pct = Math.min(100, Math.max(4, Math.round((Number(s.total_dwell_ms || 0) * 100) / maxDwell)));
+                        secEl.appendChild(renderBarRow(
+                            `#${s.section}`,
+                            `${fmtAnDwell(s.total_dwell_ms)} total - ${fmtAnDwell(s.avg_dwell_ms)} avg - ${s.views} views - ${s.unique_visitors} orang`,
+                            pct
+                        ));
+                    });
+                }
+            }
+
+            const scrollEl = document.getElementById('analytics-scroll-bars');
+            if (scrollEl) {
+                const denom = Math.max(1, Number(data.total_visits || 0));
+                const ms = data.scroll_milestones || [0, 0, 0, 0];
+                const labels = ['25% Scroll', '50% Halfway', '75% Deep', '95%+ Footer'];
+                scrollEl.replaceChildren();
+                labels.forEach((lbl, idx) => {
+                    const count = Number(ms[idx] || 0);
+                    const pct = Math.min(100, Math.round((count * 100) / denom));
+                    scrollEl.appendChild(renderBarRow(lbl, `${count} visits (${pct}%)`, pct));
+                });
+            }
+
+            const pdEl = document.getElementById('analytics-paths-devices');
+            if (pdEl) {
+                pdEl.replaceChildren();
+                const listWrap = makeEl('div', 'space-y-2');
+                const paths = (data.paths || []).slice(0, 6);
+                if (!paths.length) {
+                    listWrap.appendChild(makeEl('p', 'text-[11px] font-mono text-neutral-500', 'No pageviews recorded yet.'));
+                } else {
+                    paths.forEach((p) => {
+                        const row = makeEl('div', 'flex items-center justify-between gap-2 text-[11px] font-mono py-1 border-b border-black/[0.06] dark:border-white/[0.06] last:border-b-0');
+                        row.appendChild(makeEl('span', 'truncate text-neutral-900 dark:text-neutral-100', p.path || '/'));
+                        row.appendChild(makeEl('span', 'shrink-0 tabular-nums text-neutral-500', `${p.pageviews} pv - ${p.unique_visitors} orang - ${p.avg_scroll_pct}% - ${fmtAnDwell(p.avg_dwell_ms)}`));
+                        listWrap.appendChild(row);
+                    });
+                }
+                const devGrid = makeEl('div', 'grid grid-cols-3 gap-2 pt-3 border-t border-black/10 dark:border-white/10 text-center');
+                const devs = data.device_counts || {};
+                [['Desktop', devs.desktop ?? 0], ['Tablet', devs.tablet ?? 0], ['Mobile', devs.mobile ?? 0]].forEach(([lbl, val]) => {
+                    const box = makeEl('div', 'rounded-lg bg-black/[0.03] dark:bg-white/[0.04] p-2');
+                    box.appendChild(makeEl('p', 'text-[10px] font-mono text-neutral-500', lbl));
+                    box.appendChild(makeEl('p', 'text-xs font-mono font-bold tabular-nums', String(val)));
+                    devGrid.appendChild(box);
+                });
+                pdEl.appendChild(listWrap);
+                pdEl.appendChild(devGrid);
+            }
+
+            renderAnalyticsChats();
+            renderAnalyticsEvents();
+        }
+
+        async function refreshAnalyticsDashboard() {
+            if (!document.getElementById('manage-analytics-panel')) return;
+            try {
+                const res = await fetch('/api/analytics/dashboard');
+                if (guardUnauthorized(res)) return;
+                if (!res.ok) return;
+                const data = await res.json();
+                renderAnalyticsDashboard(data);
+            } catch (_) {}
+        }
+
+        function filterAnalyticsChats() {
+            renderAnalyticsChats();
+        }
+
+        function filterAnalyticsEvents(type) {
+            __analyticsEventFilter = type || 'all';
+            document.querySelectorAll('[data-an-ev-filter]').forEach((btn) => {
+                const active = btn.dataset.anEvFilter === __analyticsEventFilter;
+                btn.className = active
+                    ? 'an-ev-filter px-2.5 py-1 rounded-full text-[11px] font-mono bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 cursor-pointer'
+                    : 'an-ev-filter px-2.5 py-1 rounded-full text-[11px] font-mono border border-black/15 dark:border-white/15 text-neutral-600 dark:text-neutral-300 cursor-pointer';
+            });
+            renderAnalyticsEvents();
+        }
+
+        async function saveGaMeasurementId(e) {
+            if (e) e.preventDefault();
+            const input = document.getElementById('ga-measurement-id-input');
+            const statusEl = document.getElementById('ga-token-status');
+            const val = (input?.value || '').trim().toUpperCase();
+            setStudioStatus('Saving GA4 ID...');
+            try {
+                const res = await fetch('/api/analytics/ga', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ga_measurement_id: val }),
+                });
+                if (guardUnauthorized(res)) return;
+                const data = await res.json();
+                if (!res.ok) {
+                    if (statusEl) statusEl.textContent = data.error || 'Invalid Google Analytics ID.';
+                    setStudioStatus('GA4 ID invalid');
+                    return;
+                }
+                if (input) input.value = data.ga_measurement_id || '';
+                if (statusEl) {
+                    statusEl.textContent = data.active
+                        ? `Active (${data.ga_source}): ${data.ga_measurement_id}`
+                        : 'GA4 cleared - no external tracking tag injected.';
+                }
+                setStudioStatus(data.active ? `GA4 saved: ${data.ga_measurement_id}` : 'GA4 cleared');
+                refreshAnalyticsDashboard();
+            } catch (_) {
+                setStudioStatus('GA4 update failed');
+            }
+        }
+
+        async function clearGaMeasurementId() {
+            const input = document.getElementById('ga-measurement-id-input');
+            if (input) input.value = '';
+            await saveGaMeasurementId(null);
+        }
+
+        async function clearAnalyticsLogs() {
+            setStudioStatus('Clearing analytics logs...');
+            try {
+                const res = await fetch('/api/analytics/clear', { method: 'POST' });
+                if (guardUnauthorized(res)) return;
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                await refreshAnalyticsDashboard();
+                setStudioStatus('Analytics logs cleared');
+            } catch (_) {
+                setStudioStatus('Clear logs error');
+            }
         }
     "###
 }

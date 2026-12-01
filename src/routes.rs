@@ -59,6 +59,16 @@ pub fn router(state: AppState, base_path: proa::BasePath) -> Result<Router, Fram
         )
         .route("/api/texts/reset", post(endpoints::texts::reset))
         .route("/api/ask/context", get(endpoints::ask::context))
+        .route(
+            "/api/analytics/event",
+            post(endpoints::analytics::collect_event),
+        )
+        .route(
+            "/api/analytics/dashboard",
+            get(endpoints::analytics::dashboard),
+        )
+        .route("/api/analytics/ga", post(endpoints::analytics::update_ga))
+        .route("/api/analytics/clear", post(endpoints::analytics::clear))
         .route("/api/images", get(endpoints::media::list_images))
         .route(
             "/api/images/upload/{target}",

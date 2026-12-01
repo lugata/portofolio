@@ -1,3 +1,4 @@
+pub mod analytics_panel;
 pub mod floating_drawer;
 pub mod login_gate;
 pub mod media_panel;

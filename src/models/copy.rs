@@ -108,6 +108,7 @@ pub const COPY_SPECS: &[CopySpec] = &[
     CopySpec { key: "tab.manage_texts", group: "menus", label: "Studio Tab: Texts", default: "Texts & Menu Tabs", multiline: false },
     CopySpec { key: "tab.manage_projects", group: "menus", label: "Studio Tab: Projects", default: "Projects DB", multiline: false },
     CopySpec { key: "tab.manage_media", group: "menus", label: "Studio Tab: Media", default: "Media & Profile", multiline: false },
+    CopySpec { key: "tab.manage_analytics", group: "menus", label: "Studio Tab: Analytics & Logs", default: "Analytics & Logs", multiline: false },
 
     // --- HERO & ABOUT ---
     CopySpec { key: "brand.app_title", group: "hero", label: "Navbar / Page Brand", default: "lugata", multiline: false },
@@ -274,6 +275,7 @@ pub const COPY_SPECS: &[CopySpec] = &[
     CopySpec { key: "footer.back_to_top", group: "contact_footer", label: "Back to Top Link", default: "Back to top", multiline: false },
     CopySpec { key: "footer.watermark", group: "contact_footer", label: "Giant Watermark Text", default: "LUGATA", multiline: false },
     CopySpec { key: "footer.speech_bubble", group: "contact_footer", label: "Developer Speech Bubble", default: "Fullstack - Rust, Laravel & Flutter", multiline: false },
+    CopySpec { key: "analytics.ga_measurement_id", group: "contact_footer", label: "Google Analytics 4 ID (G-...)", default: "", multiline: false },
 
     // --- THEME COLORS (MANAGED IN /manage) ---
     CopySpec { key: "theme.dark_bg", group: "theme", label: "Dark Background", default: "#08080a", multiline: false },
@@ -309,6 +311,21 @@ pub fn sanitize_https_url(raw: &str) -> Option<String> {
             .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '"' | '\'' | '<' | '>'))
     {
         Some(trimmed.to_string())
+    } else {
+        None
+    }
+}
+
+/// Validates strict Google Analytics 4 Measurement ID (`G-` followed by 6..=20 uppercase alphanumeric chars).
+pub fn sanitize_ga_measurement_id(raw: &str) -> Option<String> {
+    let clean = raw.trim().to_ascii_uppercase();
+    let suffix = clean.strip_prefix("G-")?;
+    if (6..=20).contains(&suffix.len())
+        && suffix
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+    {
+        Some(clean)
     } else {
         None
     }
@@ -357,10 +374,26 @@ impl SiteCopy {
         sanitize_https_url(self.get(key))
     }
 
+    pub fn safe_ga_id(&self) -> Option<String> {
+        sanitize_ga_measurement_id(self.get("analytics.ga_measurement_id"))
+    }
+
     pub fn set_clean(&mut self, key: &str, raw: &str) -> bool {
         let Some(spec) = find_spec(key) else {
             return false;
         };
+        if spec.key == "analytics.ga_measurement_id" {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                self.values.insert(spec.key.to_string(), String::new());
+                return true;
+            }
+            let Some(valid_id) = sanitize_ga_measurement_id(trimmed) else {
+                return false;
+            };
+            self.values.insert(spec.key.to_string(), valid_id);
+            return true;
+        }
         if spec.key.starts_with("theme.") {
             let Some(hex) = sanitize_hex_color(raw) else {
                 return false;

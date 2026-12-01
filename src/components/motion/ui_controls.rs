@@ -11,6 +11,7 @@ pub fn script() -> &'static str {
             const isDark = document.documentElement.classList.toggle('dark');
             try { localStorage.theme = isDark ? 'dark' : 'light'; } catch (_) {}
             updateThemeIcons();
+            if (typeof window.__lugataTrack === 'function') window.__lugataTrack('click', { meta: 'theme:' + (isDark ? 'dark' : 'light') });
         }
 
         function updateThemeIcons() {
@@ -57,6 +58,7 @@ pub fn script() -> &'static str {
                     ? 'project-filter-btn is-active px-3.5 py-1.5 rounded-full text-xs font-medium bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 transition-all cursor-pointer'
                     : 'project-filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium border border-black/15 dark:border-white/15 text-neutral-700 dark:text-neutral-300 hover:border-black/35 dark:hover:border-white/35 transition-all cursor-pointer';
             });
+            if (typeof window.__lugataTrack === 'function') window.__lugataTrack('click', { section: 'projects', meta: 'filter:' + domain });
         }
 
         function inspectProject(e, id) {
@@ -91,6 +93,7 @@ pub fn script() -> &'static str {
                     .then(data => { pre.textContent = JSON.stringify(data, null, 2); })
                     .catch(() => { pre.textContent = `GET /api/projects/${id} — open raw endpoint to inspect.`; });
             }
+            if (typeof window.__lugataTrack === 'function') window.__lugataTrack('click', { section: 'projects', meta: `inspect:${id}:${willOpen ? 'open' : 'close'}` });
             return false;
         }
 
@@ -137,6 +140,7 @@ pub fn script() -> &'static str {
                 warmupAssistantLlm();
                 const input = document.getElementById('assistant-input');
                 if (input) input.focus();
+                if (typeof window.__lugataTrack === 'function') window.__lugataTrack('click', { meta: 'ask:open' });
             }
         }
 
@@ -335,6 +339,14 @@ pub fn script() -> &'static str {
                         const links = extractHttpsUrls(finalText);
                         setAssistantMessageContent(entry.bubble, finalText || '...', links);
                         if (log) log.scrollTop = log.scrollHeight;
+                        if (entry.question && finalText && typeof window.__lugataTrack === 'function') {
+                            window.__lugataTrack('ask_chat', {
+                                prompt: entry.question,
+                                reply: finalText,
+                                engine: 'rust-wasm-micro-lm',
+                                latency_ms: Math.max(1, Math.round(performance.now() - (entry.startedAt || performance.now())))
+                            });
+                        }
                     }
                     if (badge) {
                         badge.textContent = 'Rust WASM - Ready';
@@ -406,7 +418,9 @@ pub fn script() -> &'static str {
             assistantPendingMap.set(id, {
                 bubble: pending ? pending.bubble : null,
                 body: pending ? pending.body : null,
-                text: ''
+                text: '',
+                question: String(questionText || ''),
+                startedAt: performance.now()
             });
             try {
                 const { jsUrl, wasmUrl } = getLlmAssetUrls();

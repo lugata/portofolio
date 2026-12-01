@@ -1,9 +1,11 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::config::Config;
 use crate::db::DbPool;
 use crate::endpoints::auth::AuthStore;
-use crate::models::{ProjectStore, StudioStore, UserStore};
+use crate::models::copy::sanitize_ga_measurement_id;
+use crate::models::{AnalyticsStore, ProjectStore, SiteCopy, StudioStore, UserStore};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -12,6 +14,7 @@ pub struct AppState {
     pub projects: ProjectStore,
     pub users: UserStore,
     pub studio: StudioStore,
+    pub analytics: AnalyticsStore,
     pub auth: AuthStore,
 }
 
@@ -25,16 +28,21 @@ impl AppState {
     /// Connects to PostgreSQL via `sqlx::PgPool`, applies SQL migrations,
     /// and hydrates all portfolio stores (gracefully falling back to in-memory if unreachable).
     pub async fn connect(config: Config) -> Self {
-        let db = DbPool::connect_and_migrate(config.pg_config()).await;
+        let db = match config.database_url.as_deref() {
+            Some(url) => DbPool::connect_url_and_migrate(url, Duration::from_secs(10)).await,
+            None => DbPool::connect_and_migrate(config.pg_config()).await,
+        };
         let projects = ProjectStore::with_db(db.clone()).await;
         let users = UserStore::from_db(&db).await;
         let studio = StudioStore::with_db(db.clone()).await;
+        let analytics = AnalyticsStore::with_db(db.clone());
         Self {
             config: Arc::new(config),
             db,
             projects,
             users,
             studio,
+            analytics,
             auth: AuthStore::new(),
         }
     }
@@ -48,7 +56,18 @@ impl AppState {
             projects: ProjectStore::new(),
             users: UserStore::new(),
             studio: StudioStore::new(),
+            analytics: AnalyticsStore::new(),
             auth: AuthStore::new(),
         }
+    }
+
+    pub fn effective_ga_id(&self, copy: &SiteCopy) -> (Option<String>, &'static str) {
+        if let Some(id) = copy.safe_ga_id() {
+            return (Some(id), "manage-db");
+        }
+        if let Some(id) = sanitize_ga_measurement_id(&self.config.ga_measurement_id) {
+            return (Some(id), "env");
+        }
+        (None, "unconfigured")
     }
 }

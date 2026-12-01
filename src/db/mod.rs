@@ -3,6 +3,7 @@
 
 pub mod repo;
 
+use std::str::FromStr;
 use std::time::Duration;
 
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -41,22 +42,7 @@ impl DbPool {
 
     pub async fn connect_and_migrate(cfg: PgConfig) -> Self {
         match connect_with_autocreate(&cfg).await {
-            Ok(pool) => {
-                if let Err(err) = sqlx::migrate!("./database/migrations").run(&pool).await {
-                    tracing::warn!(
-                        error = %err,
-                        "PostgreSQL migration failed; falling back to in-memory store"
-                    );
-                    return Self::disabled();
-                }
-                tracing::info!(
-                    host = %cfg.host,
-                    port = cfg.port,
-                    database = %cfg.database,
-                    "Connected to PostgreSQL via sqlx::PgPool"
-                );
-                Self { pool: Some(pool) }
-            }
+            Ok(pool) => Self::migrate_or_fallback(pool, &cfg.host, cfg.port, &cfg.database).await,
             Err(err) => {
                 tracing::warn!(
                     error = %err,
@@ -68,6 +54,51 @@ impl DbPool {
                 Self { pool: None }
             }
         }
+    }
+
+    pub async fn connect_url_and_migrate(url: &str, connect_timeout: Duration) -> Self {
+        let Ok(opts) = PgConnectOptions::from_str(url) else {
+            tracing::warn!("Invalid DATABASE_URL; falling back to in-memory store");
+            return Self::disabled();
+        };
+
+        match pool_options(connect_timeout).connect_with(opts).await {
+            Ok(pool) => {
+                if let Err(err) = sqlx::migrate!("./database/migrations").run(&pool).await {
+                    tracing::warn!(
+                        error = %err,
+                        "PostgreSQL migration failed; falling back to in-memory store"
+                    );
+                    return Self::disabled();
+                }
+                tracing::info!("Connected to PostgreSQL via DATABASE_URL");
+                Self { pool: Some(pool) }
+            }
+            Err(err) => {
+                tracing::warn!(
+                    error = %err,
+                    "PostgreSQL unreachable via DATABASE_URL; running in graceful memory-fallback mode"
+                );
+                Self::disabled()
+            }
+        }
+    }
+
+    async fn migrate_or_fallback(pool: PgPool, host: &str, port: u16, database: &str) -> Self {
+        if let Err(err) = sqlx::migrate!("./database/migrations").run(&pool).await {
+            tracing::warn!(
+                error = %err,
+                "PostgreSQL migration failed; falling back to in-memory store"
+            );
+            return Self::disabled();
+        }
+        tracing::info!(
+            host = %host,
+            port = port,
+            database = %database,
+            "Connected to PostgreSQL via sqlx::PgPool"
+        );
+        Self { pool: Some(pool) }
     }
 
     pub fn is_connected(&self) -> bool {
@@ -93,13 +124,17 @@ pub fn is_safe_pg_identifier(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-async fn connect_with_autocreate(cfg: &PgConfig) -> Result<PgPool, sqlx::Error> {
-    let options = PgPoolOptions::new()
+fn pool_options(connect_timeout: Duration) -> PgPoolOptions {
+    PgPoolOptions::new()
         .max_connections(10)
-        .acquire_timeout(cfg.connect_timeout)
+        .acquire_timeout(connect_timeout)
         .idle_timeout(Duration::from_secs(600))
         .max_lifetime(Duration::from_secs(1800))
-        .test_before_acquire(true);
+        .test_before_acquire(true)
+}
+
+async fn connect_with_autocreate(cfg: &PgConfig) -> Result<PgPool, sqlx::Error> {
+    let options = pool_options(cfg.connect_timeout);
 
     match options.clone().connect_with(cfg.connect_options()).await {
         Ok(pool) => Ok(pool),

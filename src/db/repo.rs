@@ -6,8 +6,9 @@ use std::collections::HashMap;
 use sqlx::{PgPool, Row};
 
 use crate::models::{
-    sync_texts_to_profile, AnimationPreset, GlobalMotionConfig, ProfileConfig, Project,
-    SectionAnimation, StudioSnapshot, User, COPY_SPECS,
+    sync_texts_to_profile, AnalyticsDashboard, AnalyticsEvent, AnimationPreset, AskChatLog,
+    GlobalMotionConfig, PathStat, ProfileConfig, Project, SectionAnimation, SectionStat,
+    StudioSnapshot, User, COPY_SPECS,
 };
 
 pub async fn load_users(pool: &PgPool) -> Result<Vec<User>, sqlx::Error> {
@@ -401,4 +402,258 @@ pub async fn hydrate_studio(pool: &PgPool, snap: &mut StudioSnapshot) -> Result<
     sync_texts_to_profile(&snap.texts, &mut snap.profile);
 
     Ok(())
+}
+
+pub async fn insert_analytics_event(
+    pool: &PgPool,
+    ev: &AnalyticsEvent,
+) -> Result<u64, sqlx::Error> {
+    let scroll_pct = i16::from(ev.scroll_pct.min(100));
+    let duration_ms = i32::try_from(ev.duration_ms).unwrap_or(i32::MAX);
+    let raw_id: i64 = sqlx::query_scalar(
+        "INSERT INTO analytics_events (\
+            visitor_id, session_id, event_type, path, section, \
+            scroll_pct, duration_ms, referrer, device, meta\
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
+    )
+    .bind(&ev.visitor_id)
+    .bind(&ev.session_id)
+    .bind(&ev.event_type)
+    .bind(&ev.path)
+    .bind(&ev.section)
+    .bind(scroll_pct)
+    .bind(duration_ms)
+    .bind(&ev.referrer)
+    .bind(&ev.device)
+    .bind(&ev.meta)
+    .fetch_one(pool)
+    .await?;
+
+    Ok(u64::try_from(raw_id).unwrap_or(0))
+}
+
+pub async fn insert_ask_chat_log(pool: &PgPool, chat: &AskChatLog) -> Result<u64, sqlx::Error> {
+    let latency_ms = i32::try_from(chat.latency_ms).unwrap_or(i32::MAX);
+    let raw_id: i64 = sqlx::query_scalar(
+        "INSERT INTO ask_chat_logs (\
+            visitor_id, session_id, path, prompt, reply, engine, latency_ms\
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+    )
+    .bind(&chat.visitor_id)
+    .bind(&chat.session_id)
+    .bind(&chat.path)
+    .bind(&chat.prompt)
+    .bind(&chat.reply)
+    .bind(&chat.engine)
+    .bind(latency_ms)
+    .fetch_one(pool)
+    .await?;
+
+    Ok(u64::try_from(raw_id).unwrap_or(0))
+}
+
+pub async fn clear_analytics_logs(pool: &PgPool) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM analytics_events")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM ask_chat_logs")
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn load_analytics_dashboard_pg(
+    pool: &PgPool,
+    ga_id: &str,
+    ga_source: &str,
+) -> Result<AnalyticsDashboard, sqlx::Error> {
+    let summary = sqlx::query(
+        "SELECT \
+            (SELECT COUNT(DISTINCT visitor_id)::BIGINT FROM analytics_events) AS unique_visitors, \
+            (SELECT COUNT(DISTINCT session_id)::BIGINT FROM analytics_events) AS total_visits, \
+            (SELECT COUNT(*)::BIGINT FROM analytics_events WHERE event_type = 'pageview') AS total_pageviews, \
+            (SELECT COUNT(*)::BIGINT FROM analytics_events) AS total_events, \
+            (SELECT COUNT(*)::BIGINT FROM ask_chat_logs) AS total_chats",
+    )
+    .fetch_one(pool)
+    .await?;
+
+    let unique_visitors = u64::try_from(summary.try_get::<i64, _>(0)?).unwrap_or(0);
+    let total_visits = u64::try_from(summary.try_get::<i64, _>(1)?).unwrap_or(0);
+    let total_pageviews = u64::try_from(summary.try_get::<i64, _>(2)?).unwrap_or(0);
+    let total_events = u64::try_from(summary.try_get::<i64, _>(3)?).unwrap_or(0);
+    let total_chats = u64::try_from(summary.try_get::<i64, _>(4)?).unwrap_or(0);
+
+    let depth_row = sqlx::query(
+        "WITH sess AS (\
+            SELECT session_id, \
+                   MAX(scroll_pct)::INT AS max_scroll, \
+                   SUM(CASE WHEN event_type = 'section_dwell' THEN duration_ms ELSE 0 END)::BIGINT AS dwell_ms \
+            FROM analytics_events GROUP BY session_id\
+         ) SELECT \
+            COALESCE(AVG(max_scroll), 0)::DOUBLE PRECISION, \
+            COALESCE(AVG(dwell_ms), 0)::DOUBLE PRECISION, \
+            COUNT(*) FILTER (WHERE max_scroll >= 25)::BIGINT, \
+            COUNT(*) FILTER (WHERE max_scroll >= 50)::BIGINT, \
+            COUNT(*) FILTER (WHERE max_scroll >= 75)::BIGINT, \
+            COUNT(*) FILTER (WHERE max_scroll >= 95)::BIGINT \
+         FROM sess",
+    )
+    .fetch_one(pool)
+    .await?;
+
+    let avg_max_scroll_pct = depth_row.try_get::<f64, _>(0)?.round().clamp(0.0, 100.0) as u8;
+    let avg_session_dwell_ms = depth_row.try_get::<f64, _>(1)?.max(0.0).round() as u64;
+    let scroll_milestones = [
+        u64::try_from(depth_row.try_get::<i64, _>(2)?).unwrap_or(0),
+        u64::try_from(depth_row.try_get::<i64, _>(3)?).unwrap_or(0),
+        u64::try_from(depth_row.try_get::<i64, _>(4)?).unwrap_or(0),
+        u64::try_from(depth_row.try_get::<i64, _>(5)?).unwrap_or(0),
+    ];
+
+    let dev_row = sqlx::query(
+        "SELECT \
+            COUNT(DISTINCT session_id) FILTER (WHERE device = 'desktop')::BIGINT, \
+            COUNT(DISTINCT session_id) FILTER (WHERE device = 'tablet')::BIGINT, \
+            COUNT(DISTINCT session_id) FILTER (WHERE device = 'mobile')::BIGINT \
+         FROM analytics_events",
+    )
+    .fetch_one(pool)
+    .await?;
+    let device_counts = [
+        u64::try_from(dev_row.try_get::<i64, _>(0)?).unwrap_or(0),
+        u64::try_from(dev_row.try_get::<i64, _>(1)?).unwrap_or(0),
+        u64::try_from(dev_row.try_get::<i64, _>(2)?).unwrap_or(0),
+    ];
+
+    let sec_rows = sqlx::query(
+        "SELECT section, \
+                COUNT(*)::BIGINT, \
+                COUNT(DISTINCT visitor_id)::BIGINT, \
+                COALESCE(SUM(CASE WHEN event_type = 'section_dwell' THEN duration_ms ELSE 0 END), 0)::BIGINT AS total_ms, \
+                COALESCE(AVG(CASE WHEN event_type = 'section_dwell' AND duration_ms > 0 THEN duration_ms END), 0)::DOUBLE PRECISION AS avg_ms \
+         FROM analytics_events \
+         WHERE section <> '' \
+         GROUP BY section \
+         ORDER BY total_ms DESC, COUNT(*) DESC \
+         LIMIT 24",
+    )
+    .fetch_all(pool)
+    .await?;
+    let sections = sec_rows
+        .into_iter()
+        .map(|r| SectionStat {
+            section: r.try_get(0).unwrap_or_default(),
+            views: u64::try_from(r.try_get::<i64, _>(1).unwrap_or(0)).unwrap_or(0),
+            unique_visitors: u64::try_from(r.try_get::<i64, _>(2).unwrap_or(0)).unwrap_or(0),
+            total_dwell_ms: u64::try_from(r.try_get::<i64, _>(3).unwrap_or(0)).unwrap_or(0),
+            avg_dwell_ms: r.try_get::<f64, _>(4).unwrap_or(0.0).max(0.0).round() as u64,
+        })
+        .collect();
+
+    let path_rows = sqlx::query(
+        "SELECT path, \
+                COUNT(*) FILTER (WHERE event_type = 'pageview')::BIGINT AS pvs, \
+                COUNT(DISTINCT visitor_id)::BIGINT AS uniq, \
+                COALESCE(AVG(NULLIF(scroll_pct, 0)), 0)::DOUBLE PRECISION AS avg_sc, \
+                COALESCE(SUM(CASE WHEN event_type = 'section_dwell' THEN duration_ms ELSE 0 END), 0)::BIGINT AS total_ms \
+         FROM analytics_events \
+         GROUP BY path \
+         ORDER BY pvs DESC, COUNT(*) DESC \
+         LIMIT 20",
+    )
+    .fetch_all(pool)
+    .await?;
+    let paths = path_rows
+        .into_iter()
+        .map(|r| {
+            let uniq = u64::try_from(r.try_get::<i64, _>(2).unwrap_or(0)).unwrap_or(0);
+            let total_ms = u64::try_from(r.try_get::<i64, _>(4).unwrap_or(0)).unwrap_or(0);
+            PathStat {
+                path: r.try_get(0).unwrap_or_default(),
+                pageviews: u64::try_from(r.try_get::<i64, _>(1).unwrap_or(0)).unwrap_or(0),
+                unique_visitors: uniq,
+                avg_scroll_pct: r
+                    .try_get::<f64, _>(3)
+                    .unwrap_or(0.0)
+                    .round()
+                    .clamp(0.0, 100.0) as u8,
+                avg_dwell_ms: total_ms.checked_div(uniq).unwrap_or(0),
+            }
+        })
+        .collect();
+
+    let chat_rows = sqlx::query(
+        "SELECT id, visitor_id, session_id, path, prompt, reply, engine, latency_ms, \
+                TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || ' UTC' \
+         FROM ask_chat_logs \
+         ORDER BY id DESC \
+         LIMIT 100",
+    )
+    .fetch_all(pool)
+    .await?;
+    let recent_chats = chat_rows
+        .into_iter()
+        .map(|r| AskChatLog {
+            id: u64::try_from(r.try_get::<i64, _>(0).unwrap_or(0)).unwrap_or(0),
+            visitor_id: r.try_get(1).unwrap_or_default(),
+            session_id: r.try_get(2).unwrap_or_default(),
+            path: r.try_get(3).unwrap_or_default(),
+            prompt: r.try_get(4).unwrap_or_default(),
+            reply: r.try_get(5).unwrap_or_default(),
+            engine: r.try_get(6).unwrap_or_default(),
+            latency_ms: u32::try_from(r.try_get::<i32, _>(7).unwrap_or(0)).unwrap_or(0),
+            created_at: r.try_get(8).unwrap_or_default(),
+        })
+        .collect();
+
+    let ev_rows = sqlx::query(
+        "SELECT id, visitor_id, session_id, event_type, path, section, scroll_pct, \
+                duration_ms, referrer, device, meta, \
+                TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || ' UTC' \
+         FROM analytics_events \
+         ORDER BY id DESC \
+         LIMIT 100",
+    )
+    .fetch_all(pool)
+    .await?;
+    let recent_events = ev_rows
+        .into_iter()
+        .map(|r| AnalyticsEvent {
+            id: u64::try_from(r.try_get::<i64, _>(0).unwrap_or(0)).unwrap_or(0),
+            visitor_id: r.try_get(1).unwrap_or_default(),
+            session_id: r.try_get(2).unwrap_or_default(),
+            event_type: r.try_get(3).unwrap_or_default(),
+            path: r.try_get(4).unwrap_or_default(),
+            section: r.try_get(5).unwrap_or_default(),
+            scroll_pct: u8::try_from(r.try_get::<i16, _>(6).unwrap_or(0).clamp(0, 100))
+                .unwrap_or(0),
+            duration_ms: u32::try_from(r.try_get::<i32, _>(7).unwrap_or(0).max(0)).unwrap_or(0),
+            referrer: r.try_get(8).unwrap_or_default(),
+            device: r.try_get(9).unwrap_or_default(),
+            meta: r.try_get(10).unwrap_or_default(),
+            created_at: r.try_get(11).unwrap_or_default(),
+        })
+        .collect();
+
+    Ok(AnalyticsDashboard {
+        storage_mode: "postgresql".to_string(),
+        ga_measurement_id: ga_id.to_string(),
+        ga_source: ga_source.to_string(),
+        unique_visitors,
+        total_visits,
+        total_pageviews,
+        total_events,
+        total_chats,
+        avg_session_dwell_ms,
+        avg_max_scroll_pct,
+        scroll_milestones,
+        device_counts,
+        sections,
+        paths,
+        recent_chats,
+        recent_events,
+    })
 }

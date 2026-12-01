@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: lugata-portfolio
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    envVars:
+      - key: PROA_HOST
+        value: 0.0.0.0
+      - key: APP_ENV
+        value: production
+      - key: RUST_LOG
+        value: portfolio_api=info,tower_http=info
+      - key: ROOT_USERNAME
+        value: root
+      - key: ROOT_PASSWORD
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: GA_MEASUREMENT_ID
+        sync: false

@@ -47,3 +47,21 @@ async fn test_sqlx_pool_graceful_fallback_when_postgres_unreachable() {
     assert_eq!(fallback.mode_label(), "memory-fallback");
     assert!(fallback.pg().is_none());
 }
+
+#[tokio::test]
+async fn test_sqlx_database_url_graceful_fallback() {
+    let invalid = DbPool::connect_url_and_migrate("not-a-url", Duration::from_millis(250)).await;
+    assert!(!invalid.is_connected());
+    assert_eq!(invalid.mode_label(), "memory-fallback");
+    assert!(invalid.pg().is_none());
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let unused_port = listener.local_addr().unwrap().port();
+    drop(listener);
+
+    let url = format!("postgres://postgres:secret@127.0.0.1:{unused_port}/portfolio_db");
+    let unreachable = DbPool::connect_url_and_migrate(&url, Duration::from_millis(250)).await;
+    assert!(!unreachable.is_connected());
+    assert_eq!(unreachable.mode_label(), "memory-fallback");
+    assert!(unreachable.pg().is_none());
+}

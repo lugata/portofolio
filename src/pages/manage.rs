@@ -9,10 +9,10 @@ use proa::{
 
 use crate::app::AppState;
 use crate::layouts::{base_layout_with_copy, RootDocument};
-use crate::models::{Project, StudioSnapshot};
+use crate::models::{AnalyticsDashboard, Project, StudioSnapshot};
 use crate::pages::manage_panels::{
-    login_gate::render_root_login_body, media_panel, physics_panel, projects_panel, texts_panel,
-    theme_panel, workspace_tabs,
+    analytics_panel, login_gate::render_root_login_body, media_panel, physics_panel,
+    projects_panel, texts_panel, theme_panel, workspace_tabs,
 };
 
 pub const INPUT_CLS: &str = "w-full rounded-xl bg-white dark:bg-[#111114] border border-black/15 dark:border-white/15 px-3 py-2 text-xs text-neutral-950 dark:text-white focus:outline-none focus:border-neutral-950 dark:focus:border-white transition-colors";
@@ -43,7 +43,9 @@ pub async fn handler(State(state): State<AppState>, headers: HeaderMap) -> impl 
     }
     let projects = state.projects.find_all();
     let images = state.projects.all_images();
-    let body_html = render_manage_body(&snap, &projects, &images);
+    let (ga_id, ga_source) = state.effective_ga_id(&snap.texts);
+    let analytics = state.analytics.dashboard(ga_id.as_deref(), ga_source).await;
+    let body_html = render_manage_body_with_analytics(&snap, &projects, &images, &analytics);
     RouteResponse::ssr_async(RootDocument::new(
         "Manage Studio",
         snap.texts,
@@ -51,13 +53,15 @@ pub async fn handler(State(state): State<AppState>, headers: HeaderMap) -> impl 
     ))
 }
 
-pub fn render_manage_body(
+pub fn render_manage_body_with_analytics(
     snapshot: &StudioSnapshot,
     projects: &[Project],
     images: &HashMap<u64, String>,
+    analytics: &AnalyticsDashboard,
 ) -> String {
     let sections = [
         workspace_tabs::render(&snapshot.texts),
+        analytics_panel::render(analytics),
         physics_panel::render(snapshot),
         theme_panel::render(&snapshot.texts),
         texts_panel::render(&snapshot.texts),
@@ -71,6 +75,14 @@ pub fn render_manage_body(
             {perf_ok(UnsafeRaw(&sections))}
         </section>
     })
+}
+
+pub fn render_manage_body(
+    snapshot: &StudioSnapshot,
+    projects: &[Project],
+    images: &HashMap<u64, String>,
+) -> String {
+    render_manage_body_with_analytics(snapshot, projects, images, &AnalyticsDashboard::default())
 }
 
 pub fn render_manage_page(
