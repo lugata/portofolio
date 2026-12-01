@@ -1,0 +1,29 @@
+[package]
+name = "portfolio-api"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+
+[dependencies]
+proa = { version = "0.4.1", features = ["axum", "rt-tokio"] }
+anyhow = "1"
+axum = "0.8.9"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "migrate", "macros"] }
+dotenvy = "0.15"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
+tower-http = { version = "0.7.1", features = ["fs", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+
+[profile.dev.package."*"]
+debug = 0
+
+[profile.release]
+lto = "thin"
+codegen-units = 16

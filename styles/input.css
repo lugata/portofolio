@@ -1,0 +1,16 @@
+@layer theme, base, proa-compat, components, utilities;
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@import "./starter.css" layer(components);
+@source "../src/**/*.rs";
+
+@theme {
+  --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  --color-ground-light: #f7f7f5;
+  --color-ground-dark: #08080a;
+  --color-surface-light: #ffffff;
+  --color-surface-dark: #111114;
+  --color-muted-light: #5a5a64;
+  --color-muted-dark: #8e8e98;
+}

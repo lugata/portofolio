@@ -1,0 +1,104 @@
+{
+  "components": {
+    "@proa/badge": {
+      "cargoDependencies": [],
+      "dependencies": [],
+      "files": {
+        "src/components/badge/badge.rs": "sha256:b6489f6c1f72f66ddcd47dc0498b54cbe12046572659999a987102da4fa4f988",
+        "src/components/badge/md.rs": "sha256:5382f96ac9b95b5268cf1ffc7bde0293cf3c96ec258ff685a725af73e0d94626",
+        "src/components/badge/mod.rs": "sha256:1c5b5fdd45c6cb48ccf2d434ff3ebf44cb4ddc887edfa9cb80149d84132b84bc",
+        "src/components/badge/recipe.rs": "sha256:2c2d66f6e82070fbd4c2a1ec0a196ffa527a75d7890dc53d897b1ac549abc7d8"
+      },
+      "installedFiles": [
+        "src/components/badge/badge.rs",
+        "src/components/badge/md.rs",
+        "src/components/badge/mod.rs",
+        "src/components/badge/recipe.rs"
+      ],
+      "localHashAtInstall": "sha256:e3df911db11511130025f8a772a5210b6d532e3d8decf305883a370162191ac4",
+      "mode": "source",
+      "registry": "@proa",
+      "rustModules": [],
+      "sourceHash": "sha256:e3df911db11511130025f8a772a5210b6d532e3d8decf305883a370162191ac4",
+      "sourceVersion": "0.2.1",
+      "version": "0.2.1"
+    },
+    "@proa/button": {
+      "cargoDependencies": [],
+      "dependencies": [],
+      "files": {
+        "src/components/button/button.rs": "sha256:39bfc3dec591b02768aa4ad12bb7ac00285968bc662b5a436dfbd5d5a7f582ea",
+        "src/components/button/md.rs": "sha256:3ba3cedece196624584ec3bb9adfff50818058c18be3b23a38e693ee2c650087",
+        "src/components/button/mod.rs": "sha256:a36b5f8232710a58d9a123b47e6a9734f04ab15ac17a48da41edfa9897a5b7b7",
+        "src/components/button/recipe.rs": "sha256:cf6cc73452c9e57e6984a8f162f4758725421a345512e9028de62b0d88511186"
+      },
+      "installedFiles": [
+        "src/components/button/button.rs",
+        "src/components/button/md.rs",
+        "src/components/button/mod.rs",
+        "src/components/button/recipe.rs"
+      ],
+      "localHashAtInstall": "sha256:1642675f8c5dcc7c10b51aa1b801488af3e0937d04d8bba7bba2c0597c4bc776",
+      "mode": "source",
+      "registry": "@proa",
+      "rustModules": [],
+      "sourceHash": "sha256:1642675f8c5dcc7c10b51aa1b801488af3e0937d04d8bba7bba2c0597c4bc776",
+      "sourceVersion": "0.2.1",
+      "version": "0.2.1"
+    },
+    "@proa/card": {
+      "cargoDependencies": [],
+      "dependencies": [],
+      "files": {
+        "src/components/card/card.rs": "sha256:63254288a4e69cfde66116786d67b48bc9235400486279876e14657267c0283c",
+        "src/components/card/md.rs": "sha256:de18c6c49f916a745161c8c49d2e947a21401e422a1150737e678fef74940faa",
+        "src/components/card/mod.rs": "sha256:c086d270170e1471d01358528f0c1101323e2b772dcd731835c0996ecd1f4e45",
+        "src/components/card/recipe.rs": "sha256:e7e02db474f64f67b22144e2df6dbe0b1292575d16da3a882131e3c27f2f1e12"
+      },
+      "installedFiles": [
+        "src/components/card/card.rs",
+        "src/components/card/md.rs",
+        "src/components/card/mod.rs",
+        "src/components/card/recipe.rs"
+      ],
+      "localHashAtInstall": "sha256:d3f4c16e8954c942a6ff44ef76203d85628aafb915460eb701aa3c49589a666d",
+      "mode": "source",
+      "registry": "@proa",
+      "rustModules": [],
+      "sourceHash": "sha256:d3f4c16e8954c942a6ff44ef76203d85628aafb915460eb701aa3c49589a666d",
+      "sourceVersion": "0.2.1",
+      "version": "0.2.1"
+    }
+  },
+  "scaffold": {
+    "capabilities": [
+      {
+        "id": "base:site",
+        "planVersion": 1
+      },
+      {
+        "id": "server:axum",
+        "planVersion": 1
+      },
+      {
+        "id": "representation:markdown",
+        "planVersion": 1
+      },
+      {
+        "id": "ui:proa",
+        "planVersion": 1
+      },
+      {
+        "id": "styling:tailwind",
+        "planVersion": 1
+      },
+      {
+        "id": "starter:guided",
+        "planVersion": 1
+      }
+    ],
+    "cliVersion": "0.2.1",
+    "release": "0.2.1"
+  },
+  "schemaVersion": 1
+}

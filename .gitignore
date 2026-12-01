@@ -1,0 +1,43 @@
+# Rust & Cargo
+/target/
+/wasm-llm/target/
+**/*.rs.bk
+*.pdb
+
+# Environment & Secrets
+.env
+.env.*
+.env copy.example
+!.env.example
+*.pem
+*.key
+storage/private/certs/*
+!storage/private/certs/.gitkeep
+
+# Runtime Uploaded Media
+storage/public/images/*
+!storage/public/images/.gitkeep
+
+# Local Tooling, Browser Profile & Scratch
+.tmp_cdp_drawer/
+.tmp_*/
+${workspace.path}/
+.code-review-graph/
+.taste-skill/
+*.log
+*.db
+*.db-shm
+*.db-wal
+
+# Large Local Reference Videos
+*.mp4
+*.mov
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
