@@ -239,8 +239,9 @@ pub fn script() -> &'static str {
                 });
 
                 const isDesktop = window.innerWidth >= 768;
+                const isPinnedHero = !reducedMotion && window.innerHeight >= 620;
                 if (heroStage && heroPortrait) {
-                    if (!reducedMotion) {
+                    if (isPinnedHero) {
                         const rect = heroStage.getBoundingClientRect();
                         const travel = Math.max(1, heroStage.offsetHeight - window.innerHeight);
                         const p = clamp(-rect.top / travel, 0, 1);
@@ -287,6 +288,14 @@ pub fn script() -> &'static str {
                                 : `translate3d(0, ${(20 * (1 - eIn)).toFixed(1)}px, 0)`;
                             heroAboutRight.style.pointerEvents = pIn > 0.4 ? 'auto' : 'none';
                         }
+                    } else if (!reducedMotion) {
+                        clearHeroStyles();
+                        const pRect = heroPortrait.getBoundingClientRect();
+                        const vpH = Math.max(1, window.innerHeight);
+                        const cp = clamp((vpH * 0.72 - pRect.top) / Math.max(1, vpH * 0.75 + pRect.height * 0.4), 0, 1);
+                        const flipDeg = Number(window.__lugataMotionConfig?.hero_flip_deg ?? 360);
+                        const rotY = easeInOut(cp) * flipDeg;
+                        heroPortrait.style.transform = `rotateY(${rotY.toFixed(1)}deg)`;
                     } else {
                         clearHeroStyles();
                     }
@@ -477,10 +486,15 @@ pub fn script() -> &'static str {
                     if (e.clientX >= document.documentElement.clientWidth) stopSmooth();
                 }, { passive: true });
 
-                window.addEventListener('resize', () => {
+                const onViewportChange = () => {
                     scrollSpring.snapTo(clamp(window.scrollY, 0, maxScroll()));
                     schedule();
-                }, { passive: true });
+                };
+                window.addEventListener('resize', onViewportChange, { passive: true });
+                window.addEventListener('orientationchange', onViewportChange, { passive: true });
+                if (window.visualViewport) {
+                    window.visualViewport.addEventListener('resize', onViewportChange, { passive: true });
+                }
 
                 // Single centralized click & keydown listener for floating widgets + anchor smooth scroll
                 document.addEventListener('click', (e) => {

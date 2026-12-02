@@ -9,7 +9,7 @@ pub fn render_floating_studio_drawer() -> String {
 
 pub fn render_floating_studio_drawer_with_copy(_copy: &SiteCopy) -> String {
     r###"
-        <div id="motion-studio-widget" class="hidden fixed bottom-4 left-4 sm:bottom-5 sm:left-5 z-40">
+        <div id="motion-studio-widget" class="hidden fixed bottom-3 left-3 sm:bottom-5 sm:left-5 z-40">
             <button
                 type="button"
                 id="motion-studio-toggle-btn"
@@ -26,7 +26,7 @@ pub fn render_floating_studio_drawer_with_copy(_copy: &SiteCopy) -> String {
             <div
                 id="motion-studio-drawer"
                 aria-hidden="true"
-                class="hidden absolute bottom-12 left-0 w-[304px] sm:w-[352px] max-h-[76vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#111114] text-neutral-950 dark:text-white border border-black/15 dark:border-white/15 shadow-[0_24px_60px_-14px_rgba(0,0,0,0.45)] p-4 space-y-4"
+                class="hidden absolute bottom-12 left-0 w-[min(calc(100vw-1.5rem),304px)] sm:w-[352px] max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-2xl bg-white dark:bg-[#111114] text-neutral-950 dark:text-white border border-black/15 dark:border-white/15 shadow-[0_24px_60px_-14px_rgba(0,0,0,0.45)] p-4 space-y-4"
             >
                 <div class="flex items-center justify-between pb-2.5 border-b border-black/10 dark:border-white/10">
                     <div>

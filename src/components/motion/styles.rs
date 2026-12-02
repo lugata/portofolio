@@ -120,29 +120,51 @@ pub fn css() -> &'static str {
 
         /* 3D Flip Portrait Card inside Connected Hero -> About Scroll Stage */
         .portrait-3d-scene { perspective: 1100px; }
-        .portrait-3d-card { transform-style: preserve-3d; will-change: transform; }
+        .portrait-3d-card {
+            transform-style: preserve-3d;
+            -webkit-transform-style: preserve-3d;
+            will-change: transform;
+        }
         .portrait-3d-face { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-        .portrait-3d-back { transform: rotateY(180deg); }
+        .portrait-3d-front { transform: rotateY(0deg) translateZ(1px); }
+        .portrait-3d-back { transform: rotateY(180deg) translateZ(1px); }
 
-        /* Pinned Hero -> About stage (Mobile & Desktop) */
-        .js [data-hero-stage] { height: 195vh; height: 195svh; }
-        .js [data-hero-sticky] {
-            position: sticky;
-            top: 0;
-            height: 100vh;
-            height: 100svh;
-            padding-top: 0;
-            padding-bottom: 0;
-            overflow: hidden;
+        /* Pinned Hero -> About stage when viewport is tall enough (>= 620px) */
+        @media (min-height: 620px) {
+            .js [data-hero-stage] { height: 195vh; height: 195svh; }
+            .js [data-hero-sticky] {
+                position: sticky;
+                top: 0;
+                height: 100vh;
+                height: 100svh;
+                padding-top: 0;
+                padding-bottom: 0;
+                overflow: hidden;
+            }
+            .js [data-hero-title] {
+                position: absolute;
+                left: 1.25rem;
+                right: 1.25rem;
+                top: clamp(4.75rem, 11vh, 6.75rem);
+            }
+            .js [data-hero-about-left],
+            .js [data-hero-about-right] { opacity: 0; }
         }
-        .js [data-hero-title] {
-            position: absolute;
-            left: 1.25rem;
-            right: 1.25rem;
-            top: clamp(4.75rem, 11vh, 6.75rem);
+
+        @media (max-height: 619px) {
+            .js [data-hero-stage] { height: auto; }
+            .js [data-hero-sticky] {
+                position: relative;
+                height: auto;
+                padding-top: 4.5rem;
+                padding-bottom: 2.25rem;
+                overflow: visible;
+            }
+            .js [data-hero-title] { position: static; margin-bottom: 1.25rem; }
+            .js [data-hero-cue] { display: none; }
+            .js [data-hero-about-left],
+            .js [data-hero-about-right] { opacity: 1; }
         }
-        .js [data-hero-about-left],
-        .js [data-hero-about-right] { opacity: 0; }
 
         @media (min-width: 768px) {
             .js [data-hero-title] {

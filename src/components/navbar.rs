@@ -64,7 +64,7 @@ pub fn render_navbar_with_copy(copy: &SiteCopy) -> String {
     format!(
         r###"
 <!-- Minimal Floating Pill Header: Logo + Dark/Light Mode + Garis 3 Drawer Trigger -->
-<header id="site-navbar" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-auto select-none">
+<header id="site-navbar" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-1rem)] pointer-events-auto select-none">
     <style>
         .nav-pill {{
             transition: background-color 260ms ease, border-color 260ms ease, box-shadow 260ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -165,7 +165,7 @@ pub fn render_navbar_with_copy(copy: &SiteCopy) -> String {
     </style>
 
     <!-- Main Pill: Logo, Dark/Light Toggle, dan Garis 3 Drawer Trigger -->
-    <nav aria-label="Primary navigation" class="nav-pill min-w-[264px] sm:min-w-[304px] h-10 pl-4 pr-1.5 rounded-full backdrop-blur-2xl bg-white/88 text-neutral-950 border border-black/[0.11] shadow-[0_8px_28px_-8px_rgba(0,0,0,0.12)] dark:bg-[#101013]/88 dark:text-white dark:border-white/[0.13] dark:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.75)] flex items-center justify-between gap-8">
+    <nav aria-label="Primary navigation" class="nav-pill min-w-0 w-[min(calc(100vw-1.5rem),304px)] sm:w-auto sm:min-w-[304px] h-10 pl-3.5 sm:pl-4 pr-1.5 rounded-full backdrop-blur-2xl bg-white/88 text-neutral-950 border border-black/[0.11] shadow-[0_8px_28px_-8px_rgba(0,0,0,0.12)] dark:bg-[#101013]/88 dark:text-white dark:border-white/[0.13] dark:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.75)] flex items-center justify-between gap-3 sm:gap-8">
             <!-- 1. Logo: lugata. -->
             <a href="/" class="font-sans font-bold text-[14px] tracking-[-0.03em] text-neutral-950 dark:text-white hover:opacity-70 transition-opacity no-underline">
                 <span data-copy="brand.app_title">{app_title}</span><span class="opacity-55">.</span>
@@ -231,7 +231,7 @@ pub fn render_navbar_with_copy(copy: &SiteCopy) -> String {
     aria-modal="true"
     aria-hidden="true"
     aria-label="Site navigation"
-    class="nav-drawer-panel fixed top-0 right-0 bottom-0 z-[60] h-[100dvh] w-full sm:w-[520px] md:w-[620px] lg:w-[660px] flex flex-col justify-between px-7 sm:px-12 md:px-14 py-7 sm:py-10 overflow-y-auto bg-white text-neutral-950 border-l border-black/10 shadow-[-24px_0_80px_rgba(0,0,0,0.22)] dark:bg-[#0c0c0f] dark:text-white dark:border-white/10 dark:shadow-[-28px_0_90px_rgba(0,0,0,0.85)] sm:rounded-l-[24px] select-none"
+    class="nav-drawer-panel fixed top-0 right-0 bottom-0 z-[60] h-[100dvh] w-full sm:w-[520px] md:w-[620px] lg:w-[660px] flex flex-col justify-between px-5 sm:px-12 md:px-14 py-5 sm:py-10 overflow-y-auto bg-white text-neutral-950 border-l border-black/10 shadow-[-24px_0_80px_rgba(0,0,0,0.22)] dark:bg-[#0c0c0f] dark:text-white dark:border-white/10 dark:shadow-[-28px_0_90px_rgba(0,0,0,0.85)] sm:rounded-l-[24px] select-none"
 >
     <!-- Top Header Strip: Label + Close Button -->
     <div class="flex items-center justify-between pb-6 border-b border-black/10 dark:border-white/10">

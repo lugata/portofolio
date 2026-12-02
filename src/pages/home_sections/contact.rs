@@ -106,13 +106,13 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
         </section>
 
         <!-- Compact Quick-Ask Drawer -->
-        <div id="assistant-widget" class="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40">
+        <div id="assistant-widget" class="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-40">
             <button type="button" id="assistant-toggle-btn" onclick="toggleAssistant()" aria-expanded="false" aria-controls="assistant-drawer" class="h-10 px-4 rounded-full bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 border border-black/15 dark:border-white/15 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.45)] flex items-center gap-2 text-xs font-medium hover:opacity-90 active:scale-95 transition-all cursor-pointer">
                 <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
                 <span data-copy="ask.toggle_label">{ask_toggle}</span>
             </button>
 
-            <div id="assistant-drawer" class="hidden absolute bottom-12 right-0 w-[320px] sm:w-[376px] rounded-2xl bg-white dark:bg-[#111114] text-neutral-950 dark:text-white border border-black/15 dark:border-white/15 shadow-[0_24px_60px_-14px_rgba(0,0,0,0.45)] overflow-hidden">
+            <div id="assistant-drawer" class="hidden absolute bottom-12 right-0 w-[min(calc(100vw-1.5rem),320px)] sm:w-[376px] max-h-[calc(100dvh-5rem)] flex flex-col rounded-2xl bg-white dark:bg-[#111114] text-neutral-950 dark:text-white border border-black/15 dark:border-white/15 shadow-[0_24px_60px_-14px_rgba(0,0,0,0.45)] overflow-hidden">
                 <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-black/10 dark:border-white/10">
                     <div class="flex items-center gap-2 min-w-0">
                         <p data-copy="ask.drawer_title" class="text-xs font-semibold truncate">{ask_title}</p>
@@ -124,7 +124,7 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
                     </div>
                 </div>
                 <div id="assistant-llm-status" class="hidden px-4 py-1.5 text-[10px] font-mono text-neutral-500 dark:text-neutral-400 border-b border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.03]"></div>
-                <div id="assistant-log" class="p-4 space-y-2.5 max-h-72 overflow-y-auto text-xs leading-relaxed">
+                <div id="assistant-log" class="flex-1 min-h-0 p-4 space-y-2.5 max-h-72 overflow-y-auto text-xs leading-relaxed">
                     <p data-copy="ask.prompt" data-ask-keep="1" class="text-neutral-600 dark:text-neutral-400">{ask_prompt}</p>
                     <div data-ask-keep="1" class="flex flex-wrap gap-1.5">{presets}<button type="button" onclick="askPreset('research')" class="px-2.5 py-1 rounded-full border border-black/15 dark:border-white/15 text-[11px] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer">Research</button><button type="button" onclick="askPreset('certs')" class="px-2.5 py-1 rounded-full border border-black/15 dark:border-white/15 text-[11px] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer">Certificates</button></div>
                 </div>

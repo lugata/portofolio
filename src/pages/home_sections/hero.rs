@@ -61,7 +61,7 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
 
             <div data-hero-sticky class="w-full max-w-[1120px] mx-auto px-5 sm:px-8 pt-24 pb-16 flex flex-col justify-center overflow-x-clip">
                 <div data-hero-title class="z-10 text-center will-change-transform">
-                    <h1 class="text-[clamp(2.2rem,min(7.2vw,10.2vh),5.4rem)] font-black tracking-[-0.045em] leading-[0.92] text-neutral-950 dark:text-white uppercase select-none">
+                    <h1 class="text-[clamp(1.75rem,min(8.5vw,9.5vh),5.4rem)] font-black tracking-[-0.045em] leading-[0.92] text-neutral-950 dark:text-white uppercase select-none">
                         <span class="block">&lt; <span data-copy-hero-top="hero.role_tag">{hero_top}</span></span>
                         <span class="block"><span data-copy-hero-bottom="hero.role_tag">{hero_bottom}</span> /&gt;</span>
                     </h1>
@@ -97,9 +97,9 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
                     <div class="md:col-span-4 order-1 md:order-2 flex justify-center portrait-3d-scene">
                         <div
                             data-hero-portrait
-                            class="portrait-3d-card relative w-[clamp(144px,21vh,196px)] sm:w-[clamp(168px,23vh,214px)] md:w-[clamp(184px,27vh,244px)] aspect-[4/5] rounded-2xl shadow-[0_24px_60px_-20px_rgba(0,0,0,0.35)] dark:shadow-[0_28px_70px_-16px_rgba(0,0,0,0.85)]"
+                            class="portrait-3d-card relative w-[clamp(124px,min(46vw,21vh),196px)] sm:w-[clamp(168px,23vh,214px)] md:w-[clamp(184px,27vh,244px)] aspect-[4/5] rounded-2xl shadow-[0_24px_60px_-20px_rgba(0,0,0,0.35)] dark:shadow-[0_28px_70px_-16px_rgba(0,0,0,0.85)]"
                         >
-                            <div class="portrait-3d-face absolute inset-0 rounded-2xl overflow-hidden bg-white dark:bg-[#141418] border border-black/15 dark:border-white/15 flex flex-col justify-end">
+                            <div class="portrait-3d-face portrait-3d-front absolute inset-0 rounded-2xl overflow-hidden bg-white dark:bg-[#141418] border border-black/15 dark:border-white/15 flex flex-col justify-end">
                                 <img
                                     id="hero-portrait-img"
                                     src="{avatar_url}"

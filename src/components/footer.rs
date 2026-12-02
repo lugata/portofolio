@@ -246,7 +246,7 @@ pub fn render_footer_with_copy(copy: &SiteCopy) -> String {
             data-footer-game
             tabindex="0"
             aria-label="Stack Slash interactive katana-swipe tech mini-game"
-            class="w-full h-[340px] sm:h-[390px] lg:h-[440px] block relative z-10 cursor-crosshair touch-none outline-none"
+            class="w-full h-[clamp(180px,46svh,340px)] sm:h-[390px] lg:h-[440px] block relative z-10 cursor-crosshair touch-pan-y md:touch-none outline-none"
         ></canvas>
     </div>
 </footer>

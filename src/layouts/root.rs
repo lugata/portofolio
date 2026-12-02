@@ -153,7 +153,10 @@ where
                 <html lang="id" class="dark scroll-smooth">
                     <head>
                         <meta charset="UTF-8" />
-                        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+                        <meta
+                            name="viewport"
+                            content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+                        />
                         <meta name="color-scheme" content="dark light" />
                         <title>
                             {raw_text_ok(title)}
@@ -220,7 +223,10 @@ impl<L: DataLoader> WebRenderSync<L> for PortfolioDocument<'_> {
                 <html lang="id" class="dark scroll-smooth">
                     <head>
                         <meta charset="UTF-8" />
-                        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+                        <meta
+                            name="viewport"
+                            content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+                        />
                         <meta name="color-scheme" content="dark light" />
                         <title>{raw_text_ok(self.title)}" — "{raw_text_ok(self.app_title)}</title>
                         <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
