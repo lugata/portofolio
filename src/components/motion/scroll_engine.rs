@@ -239,7 +239,7 @@ pub fn script() -> &'static str {
                 });
 
                 const isDesktop = window.innerWidth >= 768;
-                const isPinnedHero = !reducedMotion && window.innerHeight >= 620;
+                const isPinnedHero = window.innerHeight >= 520;
                 if (heroStage && heroPortrait) {
                     if (isPinnedHero) {
                         const rect = heroStage.getBoundingClientRect();
@@ -288,7 +288,7 @@ pub fn script() -> &'static str {
                                 : `translate3d(0, ${(20 * (1 - eIn)).toFixed(1)}px, 0)`;
                             heroAboutRight.style.pointerEvents = pIn > 0.4 ? 'auto' : 'none';
                         }
-                    } else if (!reducedMotion) {
+                    } else {
                         clearHeroStyles();
                         const pRect = heroPortrait.getBoundingClientRect();
                         const vpH = Math.max(1, window.innerHeight);
@@ -296,8 +296,6 @@ pub fn script() -> &'static str {
                         const flipDeg = Number(window.__lugataMotionConfig?.hero_flip_deg ?? 360);
                         const rotY = easeInOut(cp) * flipDeg;
                         heroPortrait.style.transform = `rotateY(${rotY.toFixed(1)}deg)`;
-                    } else {
-                        clearHeroStyles();
                     }
                 }
 

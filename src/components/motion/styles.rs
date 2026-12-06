@@ -129,8 +129,8 @@ pub fn css() -> &'static str {
         .portrait-3d-front { transform: rotateY(0deg) translateZ(1px); }
         .portrait-3d-back { transform: rotateY(180deg) translateZ(1px); }
 
-        /* Pinned Hero -> About stage when viewport is tall enough (>= 620px) */
-        @media (min-height: 620px) {
+        /* Pinned Hero -> About stage when viewport is tall enough (>= 520px) */
+        @media (min-height: 520px) {
             .js [data-hero-stage] { height: 195vh; height: 195svh; }
             .js [data-hero-sticky] {
                 position: sticky;
@@ -151,7 +151,7 @@ pub fn css() -> &'static str {
             .js [data-hero-about-right] { opacity: 0; }
         }
 
-        @media (max-height: 619px) {
+        @media (max-height: 519px) {
             .js [data-hero-stage] { height: auto; }
             .js [data-hero-sticky] {
                 position: relative;
@@ -258,17 +258,6 @@ pub fn css() -> &'static str {
 
         @media (prefers-reduced-motion: reduce) {
             html { scroll-behavior: auto !important; }
-            .js [data-hero-stage] { height: auto; }
-            .js [data-hero-sticky] {
-                position: relative;
-                height: auto;
-                padding-top: 6rem;
-                padding-bottom: 4rem;
-                overflow: visible;
-            }
-            .js [data-hero-title] { position: static; }
-            .js [data-hero-about-left],
-            .js [data-hero-about-right] { opacity: 1; }
         }
     "###
 }

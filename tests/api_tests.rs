@@ -597,6 +597,7 @@ async fn test_projects_catalog_http_and_motion_regressions() {
     assert!(home.contains("@media (min-width: 768px) {"));
     assert!(!home.contains("(min-width: 768px) and (prefers-reduced-motion: no-preference)"));
     assert!(home.contains("clearHeroStyles()"));
+    assert!(!home.contains("const isPinnedHero = !reducedMotion"));
     assert!(!home.contains("if (reduced.matches)"));
     assert!(!home.contains("guideRod.innerHTML"));
     assert!(home.contains("setPointerCapture"));
