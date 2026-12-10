@@ -58,14 +58,23 @@ pub fn script() -> &'static str {
                 return 'desktop';
             }
 
-            function computeScrollPct() {
+            let cachedViewH = 0;
+            let cachedFullH = 0;
+            let resizeRaf = 0;
+
+            function measureDocMetrics() {
+                resizeRaf = 0;
                 const doc = document.documentElement;
                 const body = document.body;
-                const scrollTop = window.scrollY || doc.scrollTop || (body ? body.scrollTop : 0) || 0;
-                const viewH = window.innerHeight || doc.clientHeight || 800;
-                const fullH = Math.max(doc.scrollHeight || 0, body ? body.scrollHeight : 0, viewH);
-                if (fullH <= viewH) return 100;
-                return Math.min(100, Math.max(0, Math.round(((scrollTop + viewH) / fullH) * 100)));
+                cachedViewH = window.innerHeight || doc.clientHeight || 800;
+                cachedFullH = Math.max(doc.scrollHeight || 0, body ? body.scrollHeight : 0, cachedViewH);
+            }
+
+            function computeScrollPct() {
+                if (!cachedFullH) measureDocMetrics();
+                const scrollTop = window.scrollY || 0;
+                if (cachedFullH <= cachedViewH) return 100;
+                return Math.min(100, Math.max(0, Math.round(((scrollTop + cachedViewH) / cachedFullH) * 100)));
             }
 
             function sendPayload(payload, preferBeacon) {
@@ -209,6 +218,13 @@ pub fn script() -> &'static str {
                     targets.forEach((t) => obs.observe(t));
                 }
 
+                window.addEventListener(
+                    'resize',
+                    () => {
+                        if (!resizeRaf) resizeRaf = requestAnimationFrame(measureDocMetrics);
+                    },
+                    { passive: true }
+                );
                 window.addEventListener(
                     'scroll',
                     () => {

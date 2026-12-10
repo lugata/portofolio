@@ -53,9 +53,14 @@ pub fn render_navbar_with_copy(copy: &SiteCopy) -> String {
         .into_iter()
         .enumerate()
         .map(|(i, (href, copy_key, label, sec))| {
+            let aria_attr = match href {
+                "/#projects" => r#" aria-label="Scroll to featured projects""#,
+                "/projects" => r#" aria-label="Open all projects archive""#,
+                _ => "",
+            };
             // proa-perf-ok: pre-escaped static navbar link template
             format!(
-                r###"<a href="{href}" data-nav-section="{sec}" style="--stagger:{i}" class="cuberto-link drawer-stagger py-0.5 text-[24px] sm:text-[28px] leading-[1.14] tracking-[-0.03em] font-medium text-neutral-900 dark:text-neutral-100 hover:text-neutral-950 dark:hover:text-white transition-colors"><span class="cuberto-active-dot" aria-hidden="true"></span><span class="cuberto-link-mask"><span class="cuberto-link-track" data-copy-dual="{copy_key}"><span>{label}</span><span aria-hidden="true">{label}</span></span></span></a>"###
+                r###"<a href="{href}"{aria_attr} data-nav-section="{sec}" style="--stagger:{i}" class="cuberto-link drawer-stagger py-0.5 text-[24px] sm:text-[28px] leading-[1.14] tracking-[-0.03em] font-medium text-neutral-900 dark:text-neutral-100 hover:text-neutral-950 dark:hover:text-white transition-colors"><span class="cuberto-active-dot" aria-hidden="true"></span><span class="cuberto-link-mask"><span class="cuberto-link-track" data-copy-dual="{copy_key}"><span>{label}</span><span aria-hidden="true">{label}</span></span></span></a>"###
             )
         })
         .collect();
@@ -225,7 +230,7 @@ pub fn render_navbar_with_copy(copy: &SiteCopy) -> String {
 ></div>
 
 <!-- Cuberto-Style Full-Height Right Side Drawer -->
-<aside
+<div
     id="nav-dots-menu"
     role="dialog"
     aria-modal="true"
@@ -281,7 +286,7 @@ pub fn render_navbar_with_copy(copy: &SiteCopy) -> String {
             <span class="cuberto-link-mask"><span class="cuberto-link-track" data-copy-email-dual="contact.email"><span>{contact_email} &nearr;</span><span aria-hidden="true">{contact_email} &nearr;</span></span></span>
         </a>
     </div>
-</aside>
+</div>
 "###,
         app_title = copy.esc("brand.app_title"),
         drawer_title = copy.esc("nav.drawer_title"),

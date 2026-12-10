@@ -13,6 +13,23 @@ pub struct Project {
     pub tech_stack: Vec<String>,
 }
 
+/// Public links associated with flagship or published projects.
+pub fn project_links(title: &str) -> &'static [(&'static str, &'static str)] {
+    if title.eq_ignore_ascii_case("doc-template-engine") {
+        &[
+            (
+                "Live Playground",
+                "https://lugata.github.io/doc-template-engine-demo/",
+            ),
+            ("crates.io", "https://crates.io/crates/doc-template-engine"),
+            ("docs.rs", "https://docs.rs/doc-template-engine"),
+            ("GitHub", "https://github.com/lugata/doc-template-engine"),
+        ]
+    } else {
+        &[]
+    }
+}
+
 /// Visual & filtering domain derived directly from a project's stack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectDomain {
@@ -197,8 +214,8 @@ fn seed_projects() -> Vec<Project> {
         project(
             3,
             "doc-template-engine",
-            "Sub-10ms DOCX, XLSX & PDF engine (rlib, C-ABI, CLI).",
-            &["Rust", "C-ABI", "PDF"],
+            "Pure-Rust DOCX, XLSX, TXT/CSV/XML & lossless PDF engine on crates.io (rlib, C-ABI, CLI) with interactive Live Playground.",
+            &["Rust", "crates.io", "C-ABI", "PDF", "WASM Demo"],
         ),
         project(
             4,

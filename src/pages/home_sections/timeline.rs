@@ -18,7 +18,7 @@ fn render_item(copy: &SiteCopy, pk: &str, rk: &str, fk: &str, dk: &str, primary:
         r###"
         <div class="exp-item relative md:text-center">
             <span class="md:hidden absolute -left-[30px] top-1.5 w-2.5 h-2.5 rounded-full {dot_cls}"></span>
-            <p data-copy="{pk}" class="text-[11px] font-mono text-neutral-500 dark:text-neutral-400 mb-2">{period}</p>
+            <p data-copy="{pk}" class="text-[11px] font-mono text-neutral-600 dark:text-neutral-400 mb-2">{period}</p>
             <h3 data-copy="{rk}" class="text-lg font-bold tracking-[-0.02em] text-neutral-950 dark:text-white leading-snug mb-1">{role}</h3>
             <p data-copy="{fk}" class="text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-2">{focus}</p>
             <p data-copy-lines="{dk}" class="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">{summary}</p>

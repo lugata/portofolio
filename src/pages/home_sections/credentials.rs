@@ -22,7 +22,7 @@ fn render_cert_card(idx: usize, copy: &SiteCopy) -> Option<String> {
             let safe_href = escape_html(&url);
             // proa-perf-ok: pre-escaped static credential verification anchor template
             format!(
-                r###"<a href="{safe_href}" target="_blank" rel="noopener noreferrer" data-cert-verify="{idx}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 text-[11px] font-semibold hover:opacity-85 transition-opacity no-underline shrink-0">Verify Credential &nearr;</a>"###
+                r###"<a href="{safe_href}" target="_blank" rel="noopener noreferrer" data-cert-verify="{idx}" aria-label="Verify {title} credential" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 text-[11px] font-semibold hover:opacity-85 transition-opacity no-underline shrink-0">Verify Credential <span aria-hidden="true">&nearr;</span></a>"###
             )
         }
         None => {
@@ -36,12 +36,12 @@ fn render_cert_card(idx: usize, copy: &SiteCopy) -> Option<String> {
         r###"
         <article data-reveal="up" style="--delay: {delay}ms" class="rounded-2xl border border-black/10 dark:border-white/12 bg-white dark:bg-[#111114] p-5 flex flex-col justify-between gap-4">
             <div class="space-y-1.5">
-                <p data-copy="{issuer_key}" class="text-[11px] font-mono uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">{issuer}</p>
+                <p data-copy="{issuer_key}" class="text-[11px] font-mono uppercase tracking-[0.12em] text-neutral-600 dark:text-neutral-400">{issuer}</p>
                 <h3 data-copy="{title_key}" class="text-base font-bold tracking-[-0.02em] text-neutral-950 dark:text-white leading-snug">{title}</h3>
                 <p data-copy="{meta_key}" class="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">{meta}</p>
             </div>
             <div class="pt-3 border-t border-black/10 dark:border-white/10 flex items-center justify-between gap-3">
-                <span class="font-mono text-[10px] uppercase tracking-[0.14em] text-neutral-500 dark:text-neutral-400">#{idx:02} // Credential</span>
+                <span class="font-mono text-[10px] uppercase tracking-[0.14em] text-neutral-600 dark:text-neutral-400">#{idx:02} // Credential</span>
                 {action_html}
             </div>
         </article>
@@ -121,7 +121,7 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <article data-reveal="up" style="--delay: 40ms" class="lg:col-span-7 rounded-2xl border border-black/10 dark:border-white/12 bg-white dark:bg-[#111114] p-6 sm:p-7 flex flex-col justify-between gap-5">
                     <div class="space-y-3">
-                        <p data-copy="cred.paper_badge" class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-500 dark:text-neutral-400">{paper_badge}</p>
+                        <p data-copy="cred.paper_badge" class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-600 dark:text-neutral-400">{paper_badge}</p>
                         <h3 data-copy-lines="cred.paper_title" class="text-lg sm:text-xl font-bold tracking-[-0.025em] text-neutral-950 dark:text-white leading-snug">{paper_title}</h3>
                         <p data-copy="cred.paper_authors" class="text-xs font-medium text-neutral-700 dark:text-neutral-300">{paper_authors}</p>
                         <p data-copy-lines="cred.paper_summary" class="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">{paper_summary}</p>
@@ -134,7 +134,7 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
 
                 <blockquote data-reveal="up" style="--delay: 90ms" class="lg:col-span-5 rounded-2xl border border-black/10 dark:border-white/12 bg-white dark:bg-[#111114] p-6 sm:p-7 flex flex-col justify-between gap-5 m-0">
                     <div class="space-y-3">
-                        <p data-copy="cred.quote_source" class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-500 dark:text-neutral-400">{quote_source}</p>
+                        <p data-copy="cred.quote_source" class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-600 dark:text-neutral-400">{quote_source}</p>
                         <p data-copy-lines="cred.quote_text" class="text-sm sm:text-[15px] italic text-neutral-900 dark:text-neutral-100 leading-relaxed">
                             &ldquo;{quote_text}&rdquo;
                         </p>
@@ -149,7 +149,7 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
                 {cert_cards}
             </div>
 
-            <p class="mt-4 text-[11px] font-mono text-neutral-500 dark:text-neutral-400">
+            <p class="mt-4 text-[11px] font-mono text-neutral-600 dark:text-neutral-400">
                 Add or update LinkedIn certificate links &amp; credential IDs anytime in <a href="/manage" class="underline hover:text-neutral-950 dark:hover:text-white">/manage</a> &rarr; Texts &amp; Menu Tabs &rarr; Research &amp; Certificates.
             </p>
         </section>

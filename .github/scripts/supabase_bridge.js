@@ -51,7 +51,7 @@
     }
 
     if (!SB_URL || !SB_KEY) {
-        document.addEventListener('DOMContentLoaded', () => {
+        const showUnconfigured = () => {
             adaptManageLoginForm();
             const form = document.getElementById('root-login-form');
             const errEl = document.getElementById('root-login-error');
@@ -59,7 +59,9 @@
                 errEl.className = 'text-[11px] font-mono text-amber-600 dark:text-amber-400 leading-relaxed';
                 errEl.textContent = 'Supabase belum dikonfigurasi. Jalankan database/supabase_setup.sql di Supabase, buat user admin di Authentication -> Users, lalu isi SUPABASE_URL & SUPABASE_ANON_KEY di GitHub Repository Variables.';
             }
-        });
+        };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showUnconfigured);
+        else showUnconfigured();
         return;
     }
 
@@ -114,48 +116,66 @@
         return res.json();
     }
 
-    let staticDefaultsPromise = null;
-    function getStaticDefaults() {
-        if (!staticDefaultsPromise) {
-            staticDefaultsPromise = Promise.all([
-                fetchStaticJson('/api/animations'),
-                fetchStaticJson('/api/texts'),
-            ]).then(([anim, textsData]) => ({
+    let staticAnimPromise = null;
+    function getStaticAnim() {
+        if (!staticAnimPromise) {
+            staticAnimPromise = fetchStaticJson('/api/animations').then((anim) => ({
                 snapshot: anim,
-                textSpecs: textsData.specs || [],
-                defaultTexts: textsData.values || anim.texts || {},
+                defaultTexts: anim.texts || {},
             }));
         }
-        return staticDefaultsPromise;
+        return staticAnimPromise;
     }
 
-    async function loadStateSnapshot() {
-        const defaults = await getStaticDefaults();
-        try {
-            const res = await nativeFetch(`${SB_URL}/rest/v1/portfolio_state?id=eq.1&select=snapshot`, {
-                headers: sbHeaders(null),
-            });
-            if (res.ok) {
-                const rows = await res.json();
-                if (Array.isArray(rows) && rows[0]?.snapshot) {
-                    const remote = rows[0].snapshot;
-                    return {
-                        ...defaults.snapshot,
-                        ...remote,
-                        global: { ...defaults.snapshot.global, ...(remote.global || {}) },
-                        profile: { ...defaults.snapshot.profile, ...(remote.profile || {}) },
-                        texts: { ...defaults.defaultTexts, ...(remote.texts || {}) },
-                        presets: Array.isArray(remote.presets) && remote.presets.length
-                            ? remote.presets
-                            : defaults.snapshot.presets,
-                        sections: Array.isArray(remote.sections) && remote.sections.length
-                            ? remote.sections
-                            : defaults.snapshot.sections,
-                    };
+    let staticTextsPromise = null;
+    function getStaticDefaults() {
+        if (!staticTextsPromise) {
+            staticTextsPromise = Promise.all([
+                getStaticAnim(),
+                fetchStaticJson('/api/texts'),
+            ]).then(([base, textsData]) => ({
+                snapshot: base.snapshot,
+                textSpecs: textsData.specs || [],
+                defaultTexts: textsData.values || base.defaultTexts || {},
+            }));
+        }
+        return staticTextsPromise;
+    }
+
+    let stateSnapshotPromise = null;
+    function loadStateSnapshot(force = false) {
+        if (!force && stateSnapshotPromise) return stateSnapshotPromise;
+        stateSnapshotPromise = (async () => {
+            const [defaults, remoteRes] = await Promise.all([
+                getStaticAnim(),
+                nativeFetch(`${SB_URL}/rest/v1/portfolio_state?id=eq.1&select=snapshot`, {
+                    headers: sbHeaders(null),
+                }).catch(() => null),
+            ]);
+            try {
+                if (remoteRes && remoteRes.ok) {
+                    const rows = await remoteRes.json();
+                    if (Array.isArray(rows) && rows[0]?.snapshot) {
+                        const remote = rows[0].snapshot;
+                        return {
+                            ...defaults.snapshot,
+                            ...remote,
+                            global: { ...defaults.snapshot.global, ...(remote.global || {}) },
+                            profile: { ...defaults.snapshot.profile, ...(remote.profile || {}) },
+                            texts: { ...defaults.defaultTexts, ...(remote.texts || {}) },
+                            presets: Array.isArray(remote.presets) && remote.presets.length
+                                ? remote.presets
+                                : defaults.snapshot.presets,
+                            sections: Array.isArray(remote.sections) && remote.sections.length
+                                ? remote.sections
+                                : defaults.snapshot.sections,
+                        };
+                    }
                 }
-            }
-        } catch (_) {}
-        return structuredClone(defaults.snapshot);
+            } catch (_) {}
+            return structuredClone(defaults.snapshot);
+        })();
+        return stateSnapshotPromise;
     }
 
     async function saveStateSnapshot(snapshot, token) {
@@ -175,6 +195,7 @@
             const err = await res.text();
             throw new Error(`Supabase state save failed (${res.status}): ${err}`);
         }
+        stateSnapshotPromise = Promise.resolve(structuredClone(snapshot));
         return snapshot;
     }
 
@@ -201,23 +222,28 @@
         return proj;
     }
 
-    async function loadLiveProjects() {
-        try {
-            const [projRes, snap] = await Promise.all([
-                nativeFetch(`${SB_URL}/rest/v1/portfolio_projects?is_published=eq.true&order=id.asc`, {
-                    headers: sbHeaders(null),
-                }),
-                loadStateSnapshot(),
-            ]);
-            if (projRes.ok) {
-                const rows = await projRes.json();
-                if (Array.isArray(rows) && (rows.length > 0 || snap.projects_seeded === true)) {
-                    return rows.map(mapProjectRow);
+    let liveProjectsPromise = null;
+    function loadLiveProjects(force = false) {
+        if (!force && liveProjectsPromise) return liveProjectsPromise;
+        liveProjectsPromise = (async () => {
+            try {
+                const [projRes, snap] = await Promise.all([
+                    nativeFetch(`${SB_URL}/rest/v1/portfolio_projects?is_published=eq.true&order=id.asc`, {
+                        headers: sbHeaders(null),
+                    }),
+                    loadStateSnapshot(),
+                ]);
+                if (projRes.ok) {
+                    const rows = await projRes.json();
+                    if (Array.isArray(rows) && (rows.length > 0 || snap.projects_seeded === true)) {
+                        return rows.map(mapProjectRow);
+                    }
                 }
-            }
-        } catch (_) {}
-        const fallback = await fetchStaticJson('/api/projects');
-        return Array.isArray(fallback) ? fallback.map(mapProjectRow) : [];
+            } catch (_) {}
+            const fallback = await fetchStaticJson('/api/projects');
+            return Array.isArray(fallback) ? fallback.map(mapProjectRow) : [];
+        })();
+        return liveProjectsPromise;
     }
 
     async function ensureSeededProjects(token) {
@@ -408,7 +434,22 @@
             if (immediate) {
                 await flushAnalyticsQueue(table);
             } else if (!analyticsTimers[table]) {
-                analyticsTimers[table] = setTimeout(() => { flushAnalyticsQueue(table); }, 100);
+                const scheduleFlush = () => {
+                    analyticsTimers[table] = setTimeout(() => { flushAnalyticsQueue(table); }, 150);
+                };
+                if (document.readyState === 'complete') {
+                    scheduleFlush();
+                } else {
+                    analyticsTimers[table] = -1;
+                    window.addEventListener('load', () => {
+                        if (analyticsTimers[table] === -1) analyticsTimers[table] = null;
+                        if (typeof requestIdleCallback === 'function') {
+                            requestIdleCallback(() => { flushAnalyticsQueue(table); }, { timeout: 2500 });
+                        } else {
+                            scheduleFlush();
+                        }
+                    }, { once: true });
+                }
             }
         }
         return jsonRes({ recorded: true, id: 1 }, 202);
@@ -672,7 +713,7 @@
 
         if (route === '/api/animations' && method === 'POST') {
             const payload = bodyJson();
-            const snap = await loadStateSnapshot();
+            const snap = structuredClone(await loadStateSnapshot());
             if (payload.active_preset) {
                 const found = snap.presets.find((p) => p.slug === payload.active_preset);
                 if (found) {
@@ -713,7 +754,7 @@
             const slug = String(payload.slug || '').trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-');
             const label = String(payload.label || '').trim();
             if (!slug || !label) return jsonRes({ error: 'Invalid slug or label.' }, 400);
-            const snap = await loadStateSnapshot();
+            const snap = structuredClone(await loadStateSnapshot());
             const preset = {
                 slug,
                 label,
@@ -744,7 +785,8 @@
 
         if (route === '/api/texts' && method === 'POST') {
             const updates = bodyJson();
-            const [snap, defaults] = await Promise.all([loadStateSnapshot(), getStaticDefaults()]);
+            const [rawSnap, defaults] = await Promise.all([loadStateSnapshot(), getStaticDefaults()]);
+            const snap = structuredClone(rawSnap);
             Object.entries(updates).forEach(([k, v]) => {
                 if (typeof v === 'string' && Object.prototype.hasOwnProperty.call(defaults.defaultTexts, k)) {
                     snap.texts[k] = v;
@@ -757,7 +799,8 @@
         }
 
         if (route === '/api/texts/reset' && method === 'POST') {
-            const [snap, defaults] = await Promise.all([loadStateSnapshot(), getStaticDefaults()]);
+            const [rawSnap, defaults] = await Promise.all([loadStateSnapshot(), getStaticDefaults()]);
+            const snap = structuredClone(rawSnap);
             snap.texts = structuredClone(defaults.defaultTexts);
             syncTextsToProfile(snap.texts, snap.profile);
             await saveStateSnapshot(snap, token);
@@ -766,7 +809,7 @@
 
         if (route === '/api/profile' && method === 'POST') {
             const payload = bodyJson();
-            const snap = await loadStateSnapshot();
+            const snap = structuredClone(await loadStateSnapshot());
             for (const key of ['full_name', 'display_name', 'role_tag', 'sub_badge', 'bio', 'quote', 'period', 'campus', 'email_primary', 'email_secondary', 'whatsapp']) {
                 if (typeof payload[key] === 'string' && payload[key].trim()) {
                     snap.profile[key] = payload[key].trim();
@@ -817,7 +860,8 @@
             if (!res.ok) return jsonRes({ error: await res.text() }, res.status);
             const rows = await res.json();
             const created = mapProjectRow(rows[0] || { id: nextId, title, description, tech_stack: stack, image_url });
-            loadLiveProjects().then(syncProjectsDom).catch(() => {});
+            liveProjectsPromise = null;
+            loadLiveProjects(true).then(syncProjectsDom).catch(() => {});
             return jsonRes(created, 201);
         }
 
@@ -843,7 +887,8 @@
             const rows = await res.json();
             if (!Array.isArray(rows) || !rows.length) return jsonRes({ error: 'Not found' }, 404);
             const updated = mapProjectRow(rows[0]);
-            loadLiveProjects().then(syncProjectsDom).catch(() => {});
+            liveProjectsPromise = null;
+            loadLiveProjects(true).then(syncProjectsDom).catch(() => {});
             return jsonRes(updated);
         }
 
@@ -863,7 +908,8 @@
             if (!Array.isArray(deletedRows) || !deletedRows.length) {
                 return jsonRes({ error: 'Project not found or permission denied.' }, 404);
             }
-            loadLiveProjects().then(syncProjectsDom).catch(() => {});
+            liveProjectsPromise = null;
+            loadLiveProjects(true).then(syncProjectsDom).catch(() => {});
             return jsonRes({ deleted: true, id });
         }
 
@@ -891,8 +937,9 @@
                     headers: sbHeaders(token, { 'Content-Type': 'application/json' }),
                     body: JSON.stringify({ image_url: savedUrl }),
                 });
+                liveProjectsPromise = null;
             } else {
-                const snap = await loadStateSnapshot();
+                const snap = structuredClone(await loadStateSnapshot());
                 if (target === 'portrait') snap.profile.avatar_url = savedUrl;
                 if (target === 'portrait-back') snap.profile.avatar_back_url = savedUrl;
                 await saveStateSnapshot(snap, token);
@@ -914,7 +961,7 @@
                 clean = sanitizeGaId(raw);
                 if (!clean) return jsonRes({ error: 'Invalid Google Analytics Measurement ID (must match G-XXXXXXXXXX).' }, 400);
             }
-            const snap = await loadStateSnapshot();
+            const snap = structuredClone(await loadStateSnapshot());
             snap.texts['analytics.ga_measurement_id'] = clean;
             await saveStateSnapshot(snap, token);
             return jsonRes({
@@ -1227,7 +1274,7 @@
         }
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
+    function bootBridge() {
         const manageHost = document.querySelector('[data-manage-page]');
         const tpl = document.getElementById('static-manage-studio-tpl');
         const sess = readSession();
@@ -1243,11 +1290,17 @@
             adaptManageLoginForm();
         }
 
-        // Hydrate live GA4 tag and edited/deleted/created project rows on public & manage pages
+        // Hydrate live GA4 tag and edited/deleted/created project rows (deduplicated singleton promises)
         loadStateSnapshot().then((snap) => {
             injectGaTagIfMissing(snap.texts?.['analytics.ga_measurement_id']);
         }).catch(() => {});
 
         loadLiveProjects().then(syncProjectsDom).catch(() => {});
-    });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootBridge);
+    } else {
+        bootBridge();
+    }
 })();

@@ -35,11 +35,15 @@ pub async fn handler(State(state): State<AppState>, headers: HeaderMap) -> impl 
     let snap = state.studio.snapshot();
     if !state.auth.verify_headers(&headers) {
         let body_html = render_root_login_body();
-        return RouteResponse::ssr_async(RootDocument::new(
-            "Root Login",
-            snap.texts,
-            proa::to_async(ManagePage { body_html }),
-        ));
+        return RouteResponse::ssr_async(
+            RootDocument::new(
+                "Root Login",
+                snap.texts,
+                proa::to_async(ManagePage { body_html }),
+            )
+            .with_canonical_path(None)
+            .with_manage_runtime(true),
+        );
     }
     let projects = state.projects.find_all();
     let images = state.projects.all_images();
@@ -47,11 +51,15 @@ pub async fn handler(State(state): State<AppState>, headers: HeaderMap) -> impl 
     let analytics = state.analytics.dashboard(ga_id.as_deref(), ga_source).await;
     let contacts = state.contacts.list();
     let body_html = render_manage_body_full(&snap, &projects, &images, &analytics, &contacts);
-    RouteResponse::ssr_async(RootDocument::new(
-        "Manage Studio",
-        snap.texts,
-        proa::to_async(ManagePage { body_html }),
-    ))
+    RouteResponse::ssr_async(
+        RootDocument::new(
+            "Manage Studio",
+            snap.texts,
+            proa::to_async(ManagePage { body_html }),
+        )
+        .with_canonical_path(None)
+        .with_manage_runtime(true),
+    )
 }
 
 pub fn render_manage_body_full(

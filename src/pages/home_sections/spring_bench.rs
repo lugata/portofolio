@@ -38,9 +38,9 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
             let label = copy.esc(copy_key);
             let active = idx == 0;
             let cls = if active {
-                "bench-stop-btn is-active px-2.5 py-1 rounded-md text-[11px] font-mono bg-black/[0.08] dark:bg-white/[0.12] text-neutral-950 dark:text-white transition-colors cursor-pointer"
+                "bench-stop-btn is-active px-2.5 py-1 rounded-md text-[11px] font-mono bg-black/[0.08] dark:bg-white/[0.12] text-neutral-950 dark:text-white cursor-pointer"
             } else {
-                "bench-stop-btn px-2.5 py-1 rounded-md text-[11px] font-mono text-neutral-600 dark:text-neutral-400 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
+                "bench-stop-btn px-2.5 py-1 rounded-md text-[11px] font-mono text-neutral-600 dark:text-neutral-400 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] cursor-pointer"
             };
             // proa-perf-ok: pre-escaped static station button template
             format!(
@@ -124,17 +124,17 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
             <!-- Concise Core Production Experience Highlights -->
             <div class="mt-12 grid grid-cols-1 md:grid-cols-3 gap-5">
                 <div data-reveal="up" style="--delay: 40ms" class="rounded-2xl border border-black/10 dark:border-white/12 bg-white dark:bg-[#111114] p-5 space-y-2">
-                    <p data-copy="bench.exp1_tag" class="text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-500">{exp1_tag}</p>
+                    <p data-copy="bench.exp1_tag" class="text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-600 dark:text-neutral-400">{exp1_tag}</p>
                     <h3 data-copy="bench.exp1_title" class="text-base font-bold tracking-tight text-neutral-950 dark:text-white">{exp1_title}</h3>
                     <p data-copy-lines="bench.exp1_desc" class="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">{exp1_desc}</p>
                 </div>
                 <div data-reveal="up" style="--delay: 100ms" class="rounded-2xl border border-black/10 dark:border-white/12 bg-white dark:bg-[#111114] p-5 space-y-2">
-                    <p data-copy="bench.exp2_tag" class="text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-500">{exp2_tag}</p>
+                    <p data-copy="bench.exp2_tag" class="text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-600 dark:text-neutral-400">{exp2_tag}</p>
                     <h3 data-copy="bench.exp2_title" class="text-base font-bold tracking-tight text-neutral-950 dark:text-white">{exp2_title}</h3>
                     <p data-copy-lines="bench.exp2_desc" class="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">{exp2_desc}</p>
                 </div>
                 <div data-reveal="up" style="--delay: 160ms" class="rounded-2xl border border-black/10 dark:border-white/12 bg-white dark:bg-[#111114] p-5 space-y-2">
-                    <p data-copy="bench.exp3_tag" class="text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-500">{exp3_tag}</p>
+                    <p data-copy="bench.exp3_tag" class="text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-600 dark:text-neutral-400">{exp3_tag}</p>
                     <h3 data-copy="bench.exp3_title" class="text-base font-bold tracking-tight text-neutral-950 dark:text-white">{exp3_title}</h3>
                     <p data-copy-lines="bench.exp3_desc" class="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">{exp3_desc}</p>
                 </div>

@@ -1660,3 +1660,30 @@ async fn test_lets_talk_contact_inbox_persistence_and_notifications() {
     assert!(del_body.contains(r#""deleted":true"#));
     assert!(del_body.contains(r#""unread_count":0"#));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_doc_template_engine_flagship_links_in_html_api_and_ask() {
+    let app = test_app();
+
+    let home_html = body_text(send(&app, req_get("/")).await).await;
+    let projects_html = body_text(send(&app, req_get("/projects")).await).await;
+    let md_home = body_text(send(&app, req_get("/index.md")).await).await;
+    let project_json = body_text(send(&app, req_get("/api/projects/3")).await).await;
+    let ask_ctx = body_text(send(&app, req_get("/api/ask/context")).await).await;
+
+    for url in [
+        "https://lugata.github.io/doc-template-engine-demo/",
+        "https://crates.io/crates/doc-template-engine",
+        "https://docs.rs/doc-template-engine",
+        "https://github.com/lugata/doc-template-engine",
+    ] {
+        assert!(home_html.contains(url), "Homepage missing {url}");
+        assert!(projects_html.contains(url), "/projects missing {url}");
+        assert!(md_home.contains(url), "/index.md missing {url}");
+    }
+
+    assert!(project_json.contains(r#""links":"#));
+    assert!(project_json.contains("https://lugata.github.io/doc-template-engine-demo/"));
+    assert!(ask_ctx.contains("doc-template-engine"));
+    assert!(ask_ctx.contains("https://lugata.github.io/doc-template-engine-demo/"));
+}

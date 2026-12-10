@@ -37,20 +37,47 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
     let avatar_url = escape_html(&profile.avatar_url);
     let avatar_back_url = escape_html(&profile.avatar_back_url);
     let is_svg_mode = profile.avatar_filter == "vector-svg" || profile.avatar_url.trim().is_empty();
+    let is_default_portrait = profile.avatar_url.trim().is_empty()
+        || profile
+            .avatar_url
+            .trim()
+            .split('?')
+            .next()
+            .unwrap_or("")
+            .ends_with("/assets/images/portrait.png");
     let img_cls = match (is_svg_mode, profile.avatar_filter.as_str()) {
         (true, _) => "hidden",
         (false, "full-color") => "w-full h-full object-cover object-top grayscale-0 transition-all duration-500",
         _ => "w-full h-full object-cover object-top grayscale contrast-[1.08] hover:grayscale-0 transition-all duration-500",
+    };
+    let picture_cls = if is_svg_mode {
+        "hidden w-full h-full"
+    } else {
+        "block w-full h-full"
+    };
+    let portrait_picture_html = if is_default_portrait {
+        // proa-perf-ok: pre-escaped responsive AVIF + WebP hero LCP picture template
+        format!(
+            r###"<picture id="hero-portrait-picture" class="{picture_cls}"><source type="image/avif" srcset="/assets/images/portrait-480.avif 480w, /assets/images/portrait-960.avif 960w" sizes="(max-width: 639px) 196px, (max-width: 767px) 214px, 244px"><source type="image/webp" srcset="/assets/images/portrait-480.webp 480w, /assets/images/portrait-960.webp 960w" sizes="(max-width: 639px) 196px, (max-width: 767px) 214px, 244px"><img id="hero-portrait-img" src="/assets/images/portrait-480.webp" srcset="/assets/images/portrait-480.webp 480w, /assets/images/portrait-960.webp 960w" sizes="(max-width: 639px) 196px, (max-width: 767px) 214px, 244px" width="480" height="600" fetchpriority="high" decoding="async" alt="{display_name}" class="{img_cls}"></picture>"###
+        )
+    } else {
+        // proa-perf-ok: pre-escaped custom hero portrait picture template
+        format!(
+            r###"<picture id="hero-portrait-picture" class="{picture_cls}"><img id="hero-portrait-img" src="{avatar_url}" width="480" height="600" fetchpriority="high" decoding="async" alt="{display_name}" class="{img_cls}"></picture>"###
+        )
     };
     let svg_cls = if is_svg_mode {
         "w-full h-full block"
     } else {
         "hidden w-full h-full block"
     };
-    let back_img_cls = if profile.avatar_back_url.trim().is_empty() {
-        "hidden"
+    let back_img_html = if profile.avatar_back_url.trim().is_empty() {
+        r###"<img id="hero-portrait-back-img" width="480" height="600" loading="lazy" decoding="async" alt="" class="hidden absolute inset-0 w-full h-full object-cover opacity-35">"###.to_string()
     } else {
-        "block"
+        // proa-perf-ok: pre-escaped back portrait image tag
+        format!(
+            r###"<img id="hero-portrait-back-img" src="{avatar_back_url}" width="480" height="600" loading="lazy" decoding="async" alt="" class="block absolute inset-0 w-full h-full object-cover opacity-35">"###
+        )
     };
 
     // proa-perf-ok: pre-escaped static hero section & 3D stage template
@@ -67,12 +94,12 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
                     </h1>
                 </div>
 
-                <div data-hero-meta class="hidden md:flex absolute inset-x-8 bottom-20 items-center justify-between text-xs font-mono text-neutral-500 dark:text-neutral-400 pointer-events-none z-10 will-change-transform">
+                <div data-hero-meta class="hidden md:flex absolute inset-x-8 bottom-20 items-center justify-between text-xs font-mono text-neutral-600 dark:text-neutral-400 pointer-events-none z-10 will-change-transform">
                     <span data-copy="hero.period" class="font-semibold tracking-wider">{period}</span>
                     <span data-copy="hero.sub_badge" class="tracking-wide">{sub_badge}</span>
                 </div>
 
-                <div data-hero-cue class="flex absolute bottom-5 md:bottom-7 left-1/2 -translate-x-1/2 items-center gap-2 text-[11px] font-mono text-neutral-500 dark:text-neutral-400 pointer-events-none z-10">
+                <div data-hero-cue class="flex absolute bottom-5 md:bottom-7 left-1/2 -translate-x-1/2 items-center gap-2 text-[11px] font-mono text-neutral-600 dark:text-neutral-400 pointer-events-none z-10">
                     <span data-copy="hero.scroll_cue">{scroll_cue}</span>
                     <span aria-hidden="true">&darr;</span>
                 </div>
@@ -80,7 +107,7 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
                 <div class="relative z-20 mt-8 md:mt-0 grid grid-cols-1 md:grid-cols-12 items-center gap-4 sm:gap-5 md:gap-10">
                     <div data-hero-about-left class="md:col-span-4 order-2 md:order-1 space-y-4 will-change-transform">
                         <div class="space-y-1.5">
-                            <p data-copy="hero.eyebrow" class="text-[11px] font-mono uppercase tracking-[0.16em] text-neutral-500 dark:text-neutral-400">{eyebrow}</p>
+                            <p data-copy="hero.eyebrow" class="text-[11px] font-mono uppercase tracking-[0.16em] text-neutral-600 dark:text-neutral-400">{eyebrow}</p>
                             <h2 class="text-3xl sm:text-4xl font-bold tracking-[-0.035em] leading-[1.04] text-neutral-950 dark:text-white">
                                 <span data-copy="hero.display_name">{display_name}</span><span class="opacity-50">.</span>
                             </h2>
@@ -100,12 +127,7 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
                             class="portrait-3d-card relative w-[clamp(124px,min(46vw,21vh),196px)] sm:w-[clamp(168px,23vh,214px)] md:w-[clamp(184px,27vh,244px)] aspect-[4/5] rounded-2xl shadow-[0_24px_60px_-20px_rgba(0,0,0,0.35)] dark:shadow-[0_28px_70px_-16px_rgba(0,0,0,0.85)]"
                         >
                             <div class="portrait-3d-face portrait-3d-front absolute inset-0 rounded-2xl overflow-hidden bg-white dark:bg-[#141418] border border-black/15 dark:border-white/15 flex flex-col justify-end">
-                                <img
-                                    id="hero-portrait-img"
-                                    src="{avatar_url}"
-                                    alt="{display_name}"
-                                    class="{img_cls}"
-                                >
+                                {portrait_picture_html}
                                 <span id="hero-portrait-tag" data-copy="hero.portrait_badge" class="pointer-events-none absolute top-3 left-3 px-2 py-0.5 rounded-full bg-white/85 dark:bg-black/65 backdrop-blur-md text-[9px] font-mono tracking-[0.14em] text-neutral-900 dark:text-neutral-200 border border-black/10 dark:border-white/10">{portrait_badge}</span>
                                 <svg id="hero-portrait-svg" viewBox="0 0 280 350" class="{svg_cls}" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Monochrome editorial portrait of Dauw Bastha FL">
                                     <rect width="280" height="350" fill="#f2f2ee"/>
@@ -130,7 +152,7 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
                                 </svg>
                             </div>
                             <div class="portrait-3d-face portrait-3d-back absolute inset-0 rounded-2xl overflow-hidden bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 border border-black/15 dark:border-white/15 flex flex-col items-center justify-center p-6 text-center">
-                                <img id="hero-portrait-back-img" src="{avatar_back_url}" alt="" class="{back_img_cls} absolute inset-0 w-full h-full object-cover opacity-35">
+                                {back_img_html}
                                 <span data-copy="brand.name" class="relative z-10 font-sans font-black text-4xl tracking-[-0.04em]">{brand}</span>
                                 <span data-copy="hero.back_subtitle" class="relative z-10 font-mono text-[11px] opacity-60 mt-2 uppercase tracking-widest">{back_subtitle}</span>
                             </div>
@@ -142,15 +164,15 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
                             {bio}
                         </p>
                         <div class="flex items-center gap-2.5 flex-wrap">
-                            <a href="#projects" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 text-xs font-semibold tracking-wide hover:opacity-85 active:scale-95 transition-all no-underline">
+                            <a href="#projects" aria-label="Scroll to featured projects" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 text-xs font-semibold tracking-wide hover:opacity-85 active:scale-95 transition-all no-underline">
                                 <span data-copy="hero.cta_projects">{cta_projects}</span>
                                 <span aria-hidden="true">&rarr;</span>
                             </a>
                             <a href="#motion" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full border border-black/15 dark:border-white/15 text-xs font-mono text-neutral-800 dark:text-neutral-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors no-underline">
-                                <span data-copy="hero.cta_systems">{cta_systems}</span> <span>&rarr;</span>
+                                <span data-copy="hero.cta_systems">{cta_systems}</span> <span aria-hidden="true">&rarr;</span>
                             </a>
-                            <a href="/projects" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full border border-black/15 dark:border-white/15 text-xs font-mono text-neutral-700 dark:text-neutral-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors no-underline">
-                                <span data-copy="hero.cta_catalog">{cta_catalog}</span> <span>&nearr;</span>
+                            <a href="/projects" aria-label="Open all projects archive" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full border border-black/15 dark:border-white/15 text-xs font-mono text-neutral-700 dark:text-neutral-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors no-underline">
+                                <span data-copy="hero.cta_catalog">{cta_catalog}</span> <span aria-hidden="true">&nearr;</span>
                             </a>
                         </div>
                     </div>

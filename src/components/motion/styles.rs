@@ -225,11 +225,10 @@ pub fn css() -> &'static str {
 
         /* Experience Milestone Activation tied to Scroll Wave & Mobile Rail */
         .js .exp-item {
-            opacity: 0.42;
-            transform: translateY(12px);
-            transition: opacity 550ms var(--ease-out), transform 650ms var(--ease-out);
+            transform: translateY(10px);
+            transition: transform 650ms var(--ease-out);
         }
-        .js .exp-item.is-lit { opacity: 1; transform: translateY(0); }
+        .js .exp-item.is-lit { transform: translateY(0); }
 
         .exp-wave-track { stroke: var(--hairline); }
         #experience-wave-progress { stroke: var(--ink); }

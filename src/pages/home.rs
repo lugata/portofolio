@@ -10,7 +10,7 @@ use proa::{
 use crate::app::AppState;
 use crate::error::AppError;
 use crate::layouts::RootDocument;
-use crate::models::{ProfileConfig, Project, SiteCopy};
+use crate::models::{project_links, ProfileConfig, Project, SiteCopy};
 use crate::pages::home_sections::render_home_content_with_copy;
 
 #[derive(Debug, Clone)]
@@ -46,7 +46,7 @@ impl<L: DataLoader> WebRenderSync<L> for HomePage {
                 {perf_ok(UnsafeRaw(&content))}
                 <div
                     data-proa-representations=""
-                    class="w-full max-w-[1120px] mx-auto px-5 sm:px-8 pb-8 flex items-center justify-between text-[11px] font-mono text-neutral-500 dark:text-neutral-400"
+                    class="w-full max-w-[1120px] mx-auto px-5 sm:px-8 pb-8 flex items-center justify-between text-[11px] font-mono text-neutral-600 dark:text-neutral-400"
                 >
                     <a href={home_url} class="hover:underline no-underline">"lugata. // Home"</a>
                     <a href={md_url} class="hover:underline no-underline">
@@ -88,8 +88,18 @@ impl<L: DataLoader, B: WriteBuf> MdRenderSync<L, B> for HomePage {
             .projects
             .iter()
             .map(|p| {
+                let links = project_links(&p.title);
+                let suffix = if links.is_empty() {
+                    String::new()
+                } else {
+                    let md_links: Vec<String> = links
+                        .iter()
+                        .map(|(label, url)| format!("[{label}]({url})"))
+                        .collect();
+                    format!(" — {}", md_links.join(", "))
+                };
                 format!(
-                    "- `{}` (`{}`): {}",
+                    "- `{}` (`{}`): {}{suffix}",
                     p.title.replace('`', "'"),
                     p.tech_stack.join(", ").replace('`', "'"),
                     p.description.replace(['\r', '\n'], " "),
@@ -132,7 +142,9 @@ pub async fn handler(
     let (ga_id, _) = state.effective_ga_id(&page.texts);
     let html = RouteResponse::ssr_async(
         RootDocument::new("Home", page.texts.clone(), proa::to_async(page.clone()))
-            .with_ga_measurement_id(ga_id),
+            .with_ga_measurement_id(ga_id)
+            .with_canonical_path(Some("/"))
+            .with_preload_lcp_portrait(true),
     );
     Ok(negotiate(
         &headers,

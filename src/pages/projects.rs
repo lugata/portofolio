@@ -9,7 +9,7 @@ use proa::{
 
 use crate::app::AppState;
 use crate::layouts::{base_layout_with_copy, RootDocument};
-use crate::models::{escape_html, Project, ProjectDomain, SiteCopy};
+use crate::models::{escape_html, project_links, Project, ProjectDomain, SiteCopy};
 
 #[derive(Debug, Clone)]
 pub struct ProjectsPage {
@@ -37,7 +37,9 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
             texts,
             proa::to_async(ProjectsPage { body_html }),
         )
-        .with_ga_measurement_id(ga_id),
+        .with_ga_measurement_id(ga_id)
+        .with_canonical_path(Some("/projects"))
+        .with_description("Explore production software projects by Dauw Bastha FL spanning Rust (Proa, Loco, Axum), Laravel, Flutter mobile apps, and AI vision systems."),
     )
 }
 
@@ -120,6 +122,32 @@ pub fn project_card_component_with_image(project: &Project, image_url: Option<&s
     project_card_component_with_state(project, image_url, &SiteCopy::default())
 }
 
+fn render_project_links(title: &str) -> String {
+    let links = project_links(title);
+    if links.is_empty() {
+        return String::new();
+    }
+    let anchors: String = links
+        .iter()
+        .enumerate()
+        .map(|(idx, (label, url))| {
+            let cls = if idx == 0 {
+                "inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 text-[11px] font-semibold hover:opacity-85 transition-opacity no-underline"
+            } else {
+                "inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-black/15 dark:border-white/15 text-[11px] font-mono text-neutral-700 dark:text-neutral-300 hover:border-black/40 dark:hover:border-white/40 transition-colors no-underline"
+            };
+            // proa-perf-ok: pre-escaped static project external link anchor
+            format!(
+                r###"<a href="{href}" target="_blank" rel="noopener noreferrer" data-project-link="{idx}" class="{cls}">{label} <span aria-hidden="true">&nearr;</span></a>"###,
+                href = escape_html(url),
+                label = escape_html(label),
+            )
+        })
+        .collect();
+    // proa-perf-ok: static flex wrapper around pre-escaped project links
+    format!(r###"<div class="flex items-center gap-1.5 flex-wrap mt-3">{anchors}</div>"###)
+}
+
 pub fn project_card_component_with_state(
     project: &Project,
     image_url: Option<&str>,
@@ -163,6 +191,7 @@ pub fn project_card_component_with_state(
             )
         })
         .collect();
+    let links_html = render_project_links(&project.title);
 
     // proa-perf-ok: pre-escaped static project card template
     format!(
@@ -219,6 +248,7 @@ pub fn project_card_component_with_state(
                             {description}
                         </p>
                         <div class="flex gap-1.5 flex-wrap">{tags}</div>
+                        {links_html}
                     </div>
 
                     <div class="flex items-center justify-between pt-4 mt-5 border-t border-black/10 dark:border-white/10 text-xs">
@@ -293,6 +323,7 @@ pub fn project_archive_row_with_state(
             )
         })
         .collect();
+    let links_html = render_project_links(&project.title);
 
     // proa-perf-ok: pre-escaped static project archive row template
     format!(
@@ -308,6 +339,7 @@ pub fn project_archive_row_with_state(
                             <span class="text-[10px] font-mono text-neutral-500 dark:text-neutral-400">{domain_label}</span>
                         </div>
                         <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-0.5 leading-relaxed">{description}</p>
+                        {links_html}
                     </div>
                 </div>
 

@@ -8,21 +8,57 @@ use proa::{
 };
 
 use crate::components::footer::render_footer_with_copy;
-use crate::components::motion::{motion_script, motion_styles};
+use crate::components::motion::{motion_public_script, motion_styles};
 use crate::components::navbar::render_navbar_with_copy;
 use crate::models::copy::{sanitize_ga_measurement_id, sanitize_hex_color};
 use crate::models::SiteCopy;
 use crate::pages::manage_panels::floating_drawer::render_floating_studio_drawer_with_copy;
 
+const DEFAULT_META_DESC: &str = "Dauw Bastha FL — Fullstack Developer specializing in Rust (Proa, Loco, Axum), Laravel, and Flutter. Explore projects, RK4 motion lab, and research.";
+const DEFAULT_SITE_URL: &str = "https://lugata.github.io/portofolio";
+
+const GOOGLE_FONTS_TAGS: &str = r#"<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800;900&family=Geist+Mono:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800;900&family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" /></noscript>"#;
+const LCP_PORTRAIT_PRELOAD_TAG: &str = r#"<link rel="preload" as="image" type="image/avif" imagesrcset="/assets/images/portrait-480.avif 480w, /assets/images/portrait-960.avif 960w" imagesizes="(max-width: 639px) 196px, (max-width: 767px) 214px, 244px" fetchpriority="high" />"#;
+const MANAGE_RUNTIME_TAG: &str = r#"<script defer src="/assets/studio-admin.js"></script>"#;
+
 const THEME_BOOT_TAG: &str = "<script>document.documentElement.classList.add('js');try{if(localStorage.theme==='light'){document.documentElement.classList.remove('dark');}else{document.documentElement.classList.add('dark');}}catch(_){document.documentElement.classList.add('dark');}</script>";
 
-static MOTION_HEAD_TAGS: LazyLock<String> = LazyLock::new(|| {
+static MOTION_STYLE_TAG: LazyLock<String> =
+    LazyLock::new(|| format!("<style>{}</style>", motion_styles()));
+
+static MOTION_PUBLIC_SCRIPT_TAG: LazyLock<String> =
+    LazyLock::new(|| format!("<script>{}</script>", motion_public_script()));
+
+static SITE_URL: LazyLock<String> = LazyLock::new(|| {
+    std::env::var("SITE_URL")
+        .ok()
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
+        .unwrap_or_else(|| DEFAULT_SITE_URL.to_string())
+});
+
+static CANONICAL_HOME_TAG: LazyLock<String> = LazyLock::new(|| {
+    // proa-perf-ok: cached once at startup
+    format!(r#"<link rel="canonical" href="{}/" />"#, SITE_URL.as_str())
+});
+
+static CANONICAL_PROJECTS_TAG: LazyLock<String> = LazyLock::new(|| {
+    // proa-perf-ok: cached once at startup
     format!(
-        "<style>{}</style>\n<script>{}</script>",
-        motion_styles(),
-        motion_script()
+        r#"<link rel="canonical" href="{}/projects/" />"#,
+        SITE_URL.as_str()
     )
 });
+
+const ROBOTS_NOINDEX_TAG: &str = r#"<meta name="robots" content="noindex, nofollow" />"#;
+
+fn canonical_or_robots_tag(canonical_path: Option<&'static str>) -> &'static str {
+    match canonical_path {
+        Some("/") => CANONICAL_HOME_TAG.as_str(),
+        Some("/projects") => CANONICAL_PROJECTS_TAG.as_str(),
+        _ => ROBOTS_NOINDEX_TAG,
+    }
+}
 
 const BODY_CLS: &str = "bg-[#f7f7f5] text-[#0a0a0c] dark:bg-[#08080a] dark:text-[#f5f5f7] font-sans m-0 p-0 min-h-screen flex flex-col justify-between overflow-x-clip antialiased selection:bg-neutral-950 selection:text-white dark:selection:bg-white dark:selection:text-neutral-950 transition-colors duration-300";
 
@@ -84,6 +120,10 @@ pub struct RootDocument<C> {
     pub copy: SiteCopy,
     pub content: C,
     pub ga_measurement_id: Option<String>,
+    pub description: &'static str,
+    pub canonical_path: Option<&'static str>,
+    pub preload_lcp_portrait: bool,
+    pub include_manage_runtime: bool,
 }
 
 impl<C> RootDocument<C> {
@@ -93,11 +133,35 @@ impl<C> RootDocument<C> {
             copy,
             content,
             ga_measurement_id: None,
+            description: DEFAULT_META_DESC,
+            canonical_path: Some("/"),
+            preload_lcp_portrait: false,
+            include_manage_runtime: false,
         }
     }
 
     pub fn with_ga_measurement_id(mut self, ga_id: Option<String>) -> Self {
         self.ga_measurement_id = ga_id;
+        self
+    }
+
+    pub fn with_description(mut self, description: &'static str) -> Self {
+        self.description = description;
+        self
+    }
+
+    pub fn with_canonical_path(mut self, canonical_path: Option<&'static str>) -> Self {
+        self.canonical_path = canonical_path;
+        self
+    }
+
+    pub fn with_preload_lcp_portrait(mut self, preload: bool) -> Self {
+        self.preload_lcp_portrait = preload;
+        self
+    }
+
+    pub fn with_manage_runtime(mut self, include: bool) -> Self {
+        self.include_manage_runtime = include;
         self
     }
 }
@@ -117,12 +181,27 @@ where
                 copy,
                 content,
                 ga_measurement_id,
+                description,
+                canonical_path,
+                preload_lcp_portrait,
+                include_manage_runtime,
             } = self;
             let navbar_html = render_navbar_with_copy(&copy);
             let studio_drawer_html = render_floating_studio_drawer_with_copy(&copy);
             let footer_html = render_footer_with_copy(&copy);
             let theme_style_tag = render_theme_style_tag(&copy);
             let ga_head_tags = render_ga4_head_tags(ga_measurement_id.as_deref());
+            let canonical_tag = canonical_or_robots_tag(canonical_path);
+            let lcp_preload_tag = if preload_lcp_portrait {
+                LCP_PORTRAIT_PRELOAD_TAG
+            } else {
+                ""
+            };
+            let manage_script_tag = if include_manage_runtime {
+                MANAGE_RUNTIME_TAG
+            } else {
+                ""
+            };
 
             let (favicon, stylesheet, llm_worker, llm_js, llm_wasm) =
                 if cx.request().has_public_assets() {
@@ -158,23 +237,24 @@ where
                             content="width=device-width, initial-scale=1.0, viewport-fit=cover"
                         />
                         <meta name="color-scheme" content="dark light" />
+                        <meta name="description" content={description} />
+                        {StaticRaw(canonical_tag)}
                         <title>
                             {raw_text_ok(title)}
                             " — "
                             {raw_text_ok(copy.get("brand.app_title"))}
                         </title>
                         <link rel="icon" type="image/svg+xml" href={favicon} />
+                        {StaticRaw(lcp_preload_tag)}
                         <link rel="stylesheet" href={stylesheet} />
                         <link rel="preconnect" href="https://fonts.googleapis.com" />
                         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
-                        <link
-                            href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800;900&family=Geist+Mono:wght@400;500;600;700&display=swap"
-                            rel="stylesheet"
-                        />
+                        {StaticRaw(GOOGLE_FONTS_TAGS)}
                         {perf_ok(UnsafeRaw(&ga_head_tags))}
                         {StaticRaw(THEME_BOOT_TAG)}
                         {perf_ok(UnsafeRaw(&theme_style_tag))}
-                        {perf_ok(UnsafeRaw(MOTION_HEAD_TAGS.as_str()))}
+                        {perf_ok(UnsafeRaw(MOTION_STYLE_TAG.as_str()))}
+                        {StaticRaw(manage_script_tag)}
                     </head>
                     <body
                         class={BODY_CLS}
@@ -194,6 +274,7 @@ where
                         </main>
                         {perf_ok(UnsafeRaw(&studio_drawer_html))}
                         {perf_ok(UnsafeRaw(&footer_html))}
+                        {perf_ok(UnsafeRaw(MOTION_PUBLIC_SCRIPT_TAG.as_str()))}
                     </body>
                 </html>
             }
@@ -228,18 +309,18 @@ impl<L: DataLoader> WebRenderSync<L> for PortfolioDocument<'_> {
                             content="width=device-width, initial-scale=1.0, viewport-fit=cover"
                         />
                         <meta name="color-scheme" content="dark light" />
+                        <meta name="description" content={DEFAULT_META_DESC} />
+                        <link rel="canonical" href="https://lugata.github.io/portofolio/" />
                         <title>{raw_text_ok(self.title)}" — "{raw_text_ok(self.app_title)}</title>
                         <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+                        {StaticRaw(LCP_PORTRAIT_PRELOAD_TAG)}
                         <link rel="stylesheet" href="/static/styles.css" />
                         <link rel="preconnect" href="https://fonts.googleapis.com" />
                         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
-                        <link
-                            href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800;900&family=Geist+Mono:wght@400;500;600;700&display=swap"
-                            rel="stylesheet"
-                        />
+                        {StaticRaw(GOOGLE_FONTS_TAGS)}
                         {StaticRaw(THEME_BOOT_TAG)}
                         {perf_ok(UnsafeRaw(self.theme_style_tag))}
-                        {perf_ok(UnsafeRaw(MOTION_HEAD_TAGS.as_str()))}
+                        {perf_ok(UnsafeRaw(MOTION_STYLE_TAG.as_str()))}
                     </head>
                     <body
                         class={BODY_CLS}
@@ -259,6 +340,7 @@ impl<L: DataLoader> WebRenderSync<L> for PortfolioDocument<'_> {
                         </main>
                         {perf_ok(UnsafeRaw(self.studio_drawer_html))}
                         {perf_ok(UnsafeRaw(self.footer_html))}
+                        {perf_ok(UnsafeRaw(MOTION_PUBLIC_SCRIPT_TAG.as_str()))}
                     </body>
                 </html>
             },

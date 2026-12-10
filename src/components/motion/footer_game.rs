@@ -42,6 +42,8 @@ pub fn script() -> &'static str {
                 dpr: 1,
                 demo: true,
                 paused: false,
+                visible: false,
+                sized: false,
                 sfx: true,
                 score: 0,
                 best: bestSaved,
@@ -130,21 +132,26 @@ pub fn script() -> &'static str {
                 return document.documentElement.classList.contains('dark');
             }
 
+            let paletteCache = { dark: null, val: null };
+            window.__invalidateFooterPalette = () => { paletteCache.dark = null; };
+
             function themePalette(dark) {
+                if (paletteCache.dark === dark && paletteCache.val) return paletteCache.val;
                 const cs = getComputedStyle(document.documentElement);
                 const read = (v, fb) => cs.getPropertyValue(v).trim() || fb;
-                if (dark) {
-                    return {
+                paletteCache.dark = dark;
+                paletteCache.val = dark
+                    ? {
                         fg: read('--theme-dark-text', '#ffffff'),
                         surface: read('--theme-dark-surface', '#111114'),
                         accent: read('--theme-dark-accent', '#ffffff'),
+                    }
+                    : {
+                        fg: read('--theme-light-text', '#0a0a0c'),
+                        surface: read('--theme-light-surface', '#ffffff'),
+                        accent: read('--theme-light-accent', '#0a0a0c'),
                     };
-                }
-                return {
-                    fg: read('--theme-light-text', '#0a0a0c'),
-                    surface: read('--theme-light-surface', '#ffffff'),
-                    accent: read('--theme-light-accent', '#0a0a0c'),
-                };
+                return paletteCache.val;
             }
 
             function fibMult() {
@@ -736,22 +743,20 @@ pub fn script() -> &'static str {
             }
 
             function loop(ts) {
+                if (!st.visible || document.hidden || st.paused || (reducedMotion && st.demo)) {
+                    st.raf = 0;
+                    return;
+                }
                 if (!st.lastTs) st.lastTs = ts;
                 const dt = Math.min(0.05, Math.max(0.001, (ts - st.lastTs) / 1000));
                 st.lastTs = ts;
-                if (!st.paused && (!reducedMotion || !st.demo)) {
-                    step(dt);
-                }
+                step(dt);
                 draw();
-                if (!st.paused && (!reducedMotion || !st.demo)) {
-                    st.raf = requestAnimationFrame(loop);
-                } else {
-                    st.raf = 0;
-                }
+                st.raf = requestAnimationFrame(loop);
             }
 
             function ensureLoop() {
-                if (!st.raf && !st.paused) {
+                if (!st.raf && !st.paused && st.visible && !document.hidden) {
                     st.lastTs = 0;
                     st.raf = requestAnimationFrame(loop);
                 }
@@ -869,16 +874,50 @@ pub fn script() -> &'static str {
             };
 
             window.addEventListener('resize', () => {
+                paletteCache.dark = null;
+                if (!st.visible) {
+                    st.sized = false;
+                    return;
+                }
                 resize();
+                st.sized = true;
                 if (st.demo) spawnShowcaseOrbs();
                 draw();
             }, { passive: true });
 
-            resize();
-            spawnShowcaseOrbs();
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden) {
+                    if (st.raf) { cancelAnimationFrame(st.raf); st.raf = 0; }
+                } else if (st.visible && !reducedMotion) {
+                    ensureLoop();
+                }
+            });
+
             syncHud();
-            draw();
-            if (!reducedMotion) ensureLoop();
+            if ('IntersectionObserver' in window) {
+                new IntersectionObserver((entries) => {
+                    st.visible = entries[entries.length - 1].isIntersecting;
+                    if (st.visible) {
+                        if (!st.sized) {
+                            resize();
+                            st.sized = true;
+                            if (st.demo && !st.orbs.length) spawnShowcaseOrbs();
+                        }
+                        draw();
+                        if (!reducedMotion) ensureLoop();
+                    } else if (st.raf) {
+                        cancelAnimationFrame(st.raf);
+                        st.raf = 0;
+                    }
+                }, { rootMargin: '200px 0px' }).observe(canvas);
+            } else {
+                st.visible = true;
+                resize();
+                st.sized = true;
+                spawnShowcaseOrbs();
+                draw();
+                if (!reducedMotion) ensureLoop();
+            }
         }
     "###
 }

@@ -50,7 +50,7 @@ ON CONFLICT (section_key) DO NOTHING;
 INSERT INTO projects (id, title, description, tech_stack, is_published) VALUES
     (1,  'core_banking_system',    'Modular Rust core banking, ledger & trial balance.',                  ARRAY['Rust','Axum','WASM','PostgreSQL'], TRUE),
     (2,  'AutoPasFotoWeb',         'Client-side Rust WASM ID photo & 4R studio.',                        ARRAY['Rust','WASM','ONNX'], TRUE),
-    (3,  'doc-template-engine',    'Sub-10ms DOCX, XLSX & PDF engine (rlib, C-ABI, CLI).',              ARRAY['Rust','C-ABI','PDF'], TRUE),
+    (3,  'doc-template-engine',    'Pure-Rust DOCX, XLSX, TXT/CSV/XML & lossless PDF engine on crates.io (rlib, C-ABI, CLI) with interactive Live Playground.', ARRAY['Rust','crates.io','C-ABI','PDF','WASM Demo'], TRUE),
     (4,  'Surasari Jemput Bola',   'BPR field savings app with Bluetooth thermal print.',                ARRAY['Flutter','Firebase','Core API'], TRUE),
     (5,  'AutoPasFoto',            'Offline Rust CLI ID photo via RetinaFace & MODNet.',                 ARRAY['Rust','ONNX','CLI'], TRUE),
     (6,  'TemplateFileEngine',     'Zero-dependency std-only Rust document processor.',                  ARRAY['Rust','Std-Only'], TRUE),

@@ -9,12 +9,12 @@ mod ui_controls;
 
 use std::sync::LazyLock;
 
-static COMBINED_SCRIPT: LazyLock<String> = LazyLock::new(|| {
+static COMBINED_PUBLIC_SCRIPT: LazyLock<String> = LazyLock::new(|| {
     [
         rk4_spring::script(),
         ui_controls::script(),
         bench_runtime::script(),
-        studio_runtime::script(),
+        studio_runtime::public_script(),
         footer_game::script(),
         scroll_engine::script(),
         analytics_client::script(),
@@ -22,8 +22,24 @@ static COMBINED_SCRIPT: LazyLock<String> = LazyLock::new(|| {
     .join("\n")
 });
 
+static COMBINED_SCRIPT: LazyLock<String> = LazyLock::new(|| {
+    [
+        COMBINED_PUBLIC_SCRIPT.as_str(),
+        studio_runtime::admin_script(),
+    ]
+    .join("\n")
+});
+
 pub fn motion_styles() -> &'static str {
     styles::css()
+}
+
+pub fn motion_public_script() -> &'static str {
+    &COMBINED_PUBLIC_SCRIPT
+}
+
+pub fn motion_admin_script() -> &'static str {
+    studio_runtime::admin_script()
 }
 
 pub fn motion_script() -> &'static str {

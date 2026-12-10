@@ -3,158 +3,80 @@
 // - Drives live SVG RK4 spring oscilloscope
 // - Syncs sliders, custom presets, per-section motion overrides, projects CRUD & profile editor with API DB
 
-pub fn script() -> &'static str {
+pub fn public_script() -> &'static str {
     r###"
         // =========================================================================
-        // 6. SOFTCODED MOTION STUDIO RUNTIME
+        // 6. SOFTCODED MOTION PUBLIC HYDRATION RUNTIME
         // =========================================================================
         let __studioSnapshotCache = null;
+        let __studioAdminPromise = null;
 
-        function setStudioStatus(text) {
-            document.querySelectorAll('[data-studio-status]').forEach((el) => {
-                el.textContent = text;
-            });
+        const THEME_COLOR_MAP = {
+            'theme.dark_bg': '--theme-dark-bg',
+            'theme.dark_surface': '--theme-dark-surface',
+            'theme.dark_text': '--theme-dark-text',
+            'theme.dark_accent': '--theme-dark-accent',
+            'theme.light_bg': '--theme-light-bg',
+            'theme.light_surface': '--theme-light-surface',
+            'theme.light_text': '--theme-light-text',
+            'theme.light_accent': '--theme-light-accent',
+        };
+
+        function normalizeThemeHex(raw) {
+            const v = String(raw || '').trim().toLowerCase();
+            return /^#[0-9a-f]{6}$/.test(v) ? v : null;
         }
 
-        async function handleRootLogin(e) {
-            if (e) e.preventDefault();
-            const username = (document.getElementById('root-username')?.value || '').trim();
-            const password = document.getElementById('root-password')?.value || '';
-            const errEl = document.getElementById('root-login-error');
-            if (errEl) errEl.textContent = '';
-            try {
-                const res = await fetch('/api/auth/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password }),
+        function hexToRgb(hex) {
+            const norm = normalizeThemeHex(hex);
+            if (!norm) return [0, 0, 0];
+            return [
+                parseInt(norm.slice(1, 3), 16),
+                parseInt(norm.slice(3, 5), 16),
+                parseInt(norm.slice(5, 7), 16),
+            ];
+        }
+
+        function contrastOnHex(hex) {
+            const [r, g, b] = hexToRgb(hex);
+            return (r * 299 + g * 587 + b * 114) / 1000 > 152 ? '#0a0a0c' : '#ffffff';
+        }
+
+        function loadStudioAdminRuntime() {
+            if (typeof window.handleRootLogin === 'function') return Promise.resolve();
+            if (!__studioAdminPromise) {
+                __studioAdminPromise = new Promise((resolve) => {
+                    const s = document.createElement('script');
+                    s.src = '/assets/studio-admin.js';
+                    s.onload = () => resolve();
+                    s.onerror = () => resolve();
+                    document.head.appendChild(s);
                 });
-                if (!res.ok) {
-                    if (errEl) errEl.textContent = 'Invalid root username or password.';
-                    return;
+            }
+            return __studioAdminPromise;
+        }
+
+        function applyThemeColorsDom(texts) {
+            if (!texts || typeof texts !== 'object') return;
+            const rootStyle = document.documentElement.style;
+            Object.entries(THEME_COLOR_MAP).forEach(([key, cssVar]) => {
+                const hex = normalizeThemeHex(texts[key]);
+                if (!hex) return;
+                rootStyle.setProperty(cssVar, hex);
+                if (key === 'theme.dark_accent') {
+                    rootStyle.setProperty('--theme-dark-on-accent', contrastOnHex(hex));
+                } else if (key === 'theme.light_accent') {
+                    rootStyle.setProperty('--theme-light-on-accent', contrastOnHex(hex));
                 }
-                window.location.href = '/manage';
-            } catch (_) {
-                if (errEl) errEl.textContent = 'Authentication request failed.';
-            }
-        }
-
-        async function handleRootLogout() {
-            try {
-                await fetch('/api/auth/logout', { method: 'POST' });
-            } catch (_) {}
-            window.location.href = '/';
-        }
-
-        function guardUnauthorized(res) {
-            if (res && res.status === 401) {
-                setStudioStatus('Root login required (/manage)');
-                return true;
-            }
-            return false;
-        }
-
-        function toggleMotionStudio(forceState) {
-            const drawer = document.getElementById('motion-studio-drawer');
-            const btn = document.getElementById('motion-studio-toggle-btn');
-            if (!drawer || !btn) return;
-            const open = typeof forceState === 'boolean' ? forceState : drawer.classList.contains('hidden');
-            drawer.classList.toggle('hidden', !open);
-            drawer.setAttribute('aria-hidden', String(!open));
-            btn.setAttribute('aria-expanded', String(open));
-            if (open) {
-                const cfg = window.__lugataMotionConfig || {};
-                renderSpringOscilloscope(Number(cfg.scroll_k || 140), Number(cfg.scroll_c || 23.66));
-            }
-        }
-
-        function renderSpringOscilloscope(k, c) {
-            const safeK = Math.min(800, Math.max(15, Number(k) || 140));
-            const safeC = Math.min(160, Math.max(2, Number(c) || 23.66));
-            const zeta = safeC / (2 * Math.sqrt(safeK));
-            const regime = zeta < 0.94 ? 'Underdamped' : (zeta <= 1.08 ? 'Critical' : 'Overdamped');
-
-            document.querySelectorAll('[data-osc-badge]').forEach((el) => {
-                el.textContent = `zeta=${zeta.toFixed(2)} - ${regime}`;
-            });
-
-            const sim = new JsRk4Spring('smooth', 0);
-            sim.set_custom(safeK, safeC, 0.0005);
-            sim.set_target(1);
-            const steps = 72;
-            const pts = [0];
-            for (let i = 0; i < steps; i++) {
-                pts.push(sim.step(1 / 60));
-            }
-
-            document.querySelectorAll('[data-osc-path]').forEach((pathEl) => {
-                const svg = pathEl.closest('svg');
-                const vb = svg?.viewBox?.baseVal;
-                const w = vb && vb.width ? vb.width : 300;
-                const h = vb && vb.height ? vb.height : 72;
-                const yZero = h * 0.86;
-                const yOne = h * 0.30;
-                const span = yZero - yOne;
-                const d = pts
-                    .map((val, idx) => {
-                        const x = (idx / steps) * w;
-                        const y = Math.min(h - 4, Math.max(4, yZero - val * span));
-                        return `${idx === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
-                    })
-                    .join(' ');
-                pathEl.setAttribute('d', d);
-            });
-        }
-
-        function syncStudioFields(cfg) {
-            const fields = ['scroll_k', 'scroll_c', 'bench_k', 'bench_c', 'hero_flip_deg', 'parallax_scale', 'stagger_ms', 'easing'];
-            fields.forEach((key) => {
-                const val = cfg[key];
-                if (val === undefined) return;
-                document.querySelectorAll(`[data-studio-field="${key}"]`).forEach((input) => {
-                    if (document.activeElement !== input) input.value = String(val);
+                document.querySelectorAll(`[data-theme-color-picker="${key}"]`).forEach((el) => {
+                    if (document.activeElement !== el) el.value = hex;
                 });
-                document.querySelectorAll(`[data-studio-val="${key}"]`).forEach((badge) => {
-                    if (typeof val === 'number') {
-                        badge.textContent = key === 'parallax_scale' ? val.toFixed(2) : (key === 'scroll_c' ? val.toFixed(1) : String(Math.round(val)));
-                    } else {
-                        badge.textContent = String(val);
-                    }
+                document.querySelectorAll(`[data-theme-color-hex="${key}"]`).forEach((el) => {
+                    if (document.activeElement !== el) el.value = hex;
                 });
             });
-        }
-
-        function applySoftcodeConfig(payload) {
-            const g = payload?.global ? payload.global : payload;
-            if (!g) return;
-            if (Array.isArray(payload?.presets)) {
-                payload.presets.forEach((p) => {
-                    animatoState.registerPreset(p.slug, p.stiffness_k, p.damping_c, p.epsilon, p.easing);
-                });
-            }
-            const cfg = Object.assign(window.__lugataMotionConfig || {}, g);
-            if (Array.isArray(payload?.sections)) {
-                cfg.sections = {};
-                payload.sections.forEach((s) => { cfg.sections[s.section] = s; });
-            }
-            window.__lugataMotionConfig = cfg;
-
-            const k = Number(cfg.scroll_k || 140);
-            const c = Number(cfg.scroll_c || 23.66);
-            animatoState.applyCustomPhysics(k, c, 0.02);
-            document.documentElement.style.setProperty('--motion-stagger-ms', `${Number(cfg.stagger_ms ?? 40)}ms`);
-
-            const footerEl = document.querySelector('footer');
-            if (footerEl && cfg.sections?.footer) {
-                footerEl.classList.toggle('footer-anim-paused', cfg.sections.footer.enabled === false);
-            }
-
-            syncStudioFields(cfg);
-            if (payload?.texts) {
-                applySiteTextsDom(payload.texts);
-            }
-            renderSpringOscilloscope(k, c);
-            if (typeof window.__triggerMotionRefresh === 'function') window.__triggerMotionRefresh();
-            if (typeof window.__nudgeBench === 'function') window.__nudgeBench();
+            if (typeof window.__invalidateFooterPalette === 'function') window.__invalidateFooterPalette();
+            if (typeof updateThemeLivePreview === 'function') updateThemeLivePreview();
         }
 
         function applySiteTextsDom(texts) {
@@ -271,16 +193,302 @@ pub fn script() -> &'static str {
             applyThemeColorsDom(texts);
         }
 
-        const THEME_COLOR_MAP = {
-            'theme.dark_bg': '--theme-dark-bg',
-            'theme.dark_surface': '--theme-dark-surface',
-            'theme.dark_text': '--theme-dark-text',
-            'theme.dark_accent': '--theme-dark-accent',
-            'theme.light_bg': '--theme-light-bg',
-            'theme.light_surface': '--theme-light-surface',
-            'theme.light_text': '--theme-light-text',
-            'theme.light_accent': '--theme-light-accent',
-        };
+        function applySoftcodeConfig(payload) {
+            const g = payload?.global ? payload.global : payload;
+            if (!g) return;
+            if (Array.isArray(payload?.presets)) {
+                payload.presets.forEach((p) => {
+                    animatoState.registerPreset(p.slug, p.stiffness_k, p.damping_c, p.epsilon, p.easing);
+                });
+            }
+            const cfg = Object.assign(window.__lugataMotionConfig || {}, g);
+            if (Array.isArray(payload?.sections)) {
+                cfg.sections = {};
+                payload.sections.forEach((s) => { cfg.sections[s.section] = s; });
+            }
+            window.__lugataMotionConfig = cfg;
+
+            const k = Number(cfg.scroll_k || 140);
+            const c = Number(cfg.scroll_c || 23.66);
+            animatoState.applyCustomPhysics(k, c, 0.02);
+            document.documentElement.style.setProperty('--motion-stagger-ms', `${Number(cfg.stagger_ms ?? 40)}ms`);
+
+            const footerEl = document.querySelector('footer');
+            if (footerEl && cfg.sections?.footer) {
+                footerEl.classList.toggle('footer-anim-paused', cfg.sections.footer.enabled === false);
+            }
+
+            if (typeof syncStudioFields === 'function') syncStudioFields(cfg);
+            if (payload?.texts) {
+                applySiteTextsDom(payload.texts);
+            }
+            if (typeof renderSpringOscilloscope === 'function') renderSpringOscilloscope(k, c);
+            if (typeof window.__triggerMotionRefresh === 'function') window.__triggerMotionRefresh();
+            if (typeof window.__nudgeBench === 'function') window.__nudgeBench();
+        }
+
+        function applyProjectImageDom(id, rawUrl) {
+            const url = (rawUrl || '').trim();
+            document.querySelectorAll(`[data-project-img="${id}"]`).forEach((img) => {
+                img.src = url;
+                img.classList.toggle('hidden', !url);
+                img.classList.toggle('block', Boolean(url));
+            });
+            document.querySelectorAll(`[data-project-media-wrap="${id}"]`).forEach((wrap) => {
+                wrap.classList.toggle('hidden', !url);
+                wrap.classList.toggle('block', Boolean(url));
+            });
+        }
+
+        function applyPortraitDom(profile) {
+            if (!profile) return;
+            const filter = profile.avatar_filter || 'editorial-mono';
+            const frontUrl = profile.avatar_url || '/assets/images/portrait.png';
+            const backUrl = profile.avatar_back_url || '';
+            const isSvg = filter === 'vector-svg';
+            const isDefaultFront = !frontUrl || frontUrl.split('?')[0].endsWith('/assets/images/portrait.png');
+
+            const heroPic = document.getElementById('hero-portrait-picture');
+            const heroImg = document.getElementById('hero-portrait-img');
+            const heroSvg = document.getElementById('hero-portrait-svg');
+            if (heroPic) {
+                heroPic.classList.toggle('hidden', isSvg);
+                heroPic.classList.toggle('block', !isSvg);
+            }
+            if (heroImg) {
+                if (!isDefaultFront) {
+                    if (heroPic) heroPic.querySelectorAll('source').forEach((s) => s.remove());
+                    heroImg.removeAttribute('srcset');
+                    heroImg.removeAttribute('sizes');
+                    heroImg.src = frontUrl;
+                }
+                heroImg.className = isSvg
+                    ? 'hidden'
+                    : (filter === 'full-color'
+                        ? 'w-full h-full object-cover object-top grayscale-0 transition-all duration-500'
+                        : 'w-full h-full object-cover object-top grayscale contrast-[1.08] hover:grayscale-0 transition-all duration-500');
+            }
+            if (heroSvg) {
+                heroSvg.classList.toggle('hidden', !isSvg);
+            }
+
+            const backImg = document.getElementById('hero-portrait-back-img');
+            if (backImg) {
+                if (backUrl) backImg.src = backUrl;
+                else backImg.removeAttribute('src');
+                backImg.classList.toggle('hidden', !backUrl);
+            }
+
+            const prev = document.getElementById('manage-portrait-preview');
+            if (prev) {
+                prev.src = isDefaultFront
+                    ? frontUrl.replace(/portrait\.png(\?.*)?$/, 'portrait-480.webp')
+                    : frontUrl;
+            }
+            const backPrev = document.getElementById('manage-portrait-back-preview');
+            if (backPrev) {
+                if (backUrl) backPrev.src = backUrl;
+                else backPrev.removeAttribute('src');
+                backPrev.classList.toggle('hidden', !backUrl);
+            }
+
+            const urlIn = document.getElementById('media-avatar-url');
+            if (urlIn && document.activeElement !== urlIn) urlIn.value = frontUrl.split('?')[0];
+            const backIn = document.getElementById('media-avatar-back-url');
+            if (backIn && document.activeElement !== backIn) backIn.value = backUrl.split('?')[0];
+
+            document.querySelectorAll('[data-portrait-filter-btn]').forEach((btn) => {
+                const active = btn.dataset.portraitFilterBtn === filter;
+                btn.setAttribute('aria-pressed', String(active));
+                btn.classList.toggle('bg-neutral-950', active);
+                btn.classList.toggle('text-white', active);
+                btn.classList.toggle('dark:bg-white', active);
+                btn.classList.toggle('dark:text-neutral-950', active);
+            });
+        }
+
+        async function initMotionStudio() {
+            const cfg = window.__lugataMotionConfig || {};
+            if (typeof renderSpringOscilloscope === 'function') {
+                renderSpringOscilloscope(Number(cfg.scroll_k || 140), Number(cfg.scroll_c || 23.66));
+            }
+            if (typeof initAdobeColorWheel === 'function') initAdobeColorWheel();
+            try {
+                const [authRes, animRes, imgRes, projRes] = await Promise.all([
+                    fetch('/api/auth/session'),
+                    fetch('/api/animations'),
+                    fetch('/api/images'),
+                    fetch('/api/projects'),
+                ]);
+                let isAuthed = false;
+                if (authRes.ok) {
+                    const session = await authRes.json();
+                    isAuthed = Boolean(session.authenticated);
+                }
+                if (animRes.ok) {
+                    const snap = await animRes.json();
+                    __studioSnapshotCache = snap;
+                    applySoftcodeConfig(snap);
+                    applyPortraitDom(snap.profile);
+                }
+                if (imgRes.ok) {
+                    const media = await imgRes.json();
+                    applyPortraitDom(media);
+                    if (media.project_images) {
+                        Object.entries(media.project_images).forEach(([id, url]) => applyProjectImageDom(id, url));
+                    }
+                }
+                if (projRes.ok) {
+                    const list = await projRes.json();
+                    const sel = document.getElementById('drawer-project-id');
+                    if (sel && Array.isArray(list) && list.length) {
+                        sel.replaceChildren();
+                        list.forEach((p) => {
+                            const opt = document.createElement('option');
+                            opt.value = String(p.id);
+                            opt.textContent = `#${String(p.id).padStart(2, '0')} ${p.title}`;
+                            sel.appendChild(opt);
+                        });
+                    }
+                }
+                if (isAuthed || document.querySelector('[data-manage-page]')) {
+                    await loadStudioAdminRuntime();
+                    const widget = document.getElementById('motion-studio-widget');
+                    if (widget) widget.classList.toggle('hidden', !isAuthed);
+                    const liveCfg = window.__lugataMotionConfig || {};
+                    if (typeof syncStudioFields === 'function') syncStudioFields(liveCfg);
+                    if (typeof renderSpringOscilloscope === 'function') {
+                        renderSpringOscilloscope(Number(liveCfg.scroll_k || 140), Number(liveCfg.scroll_c || 23.66));
+                    }
+                    if (typeof initAdobeColorWheel === 'function') initAdobeColorWheel();
+                    if (isAuthed && typeof refreshContactInbox === 'function') refreshContactInbox();
+                    if (document.getElementById('manage-analytics-panel') && typeof refreshAnalyticsDashboard === 'function') {
+                        refreshAnalyticsDashboard();
+                    }
+                }
+            } catch (_) {}
+        }
+    "###
+}
+
+pub fn admin_script() -> &'static str {
+    r###"
+        // =========================================================================
+        // 6. SOFTCODED MOTION STUDIO ADMIN RUNTIME (/manage & Authenticated Drawer)
+        // =========================================================================
+
+        function setStudioStatus(text) {
+            document.querySelectorAll('[data-studio-status]').forEach((el) => {
+                el.textContent = text;
+            });
+        }
+
+        async function handleRootLogin(e) {
+            if (e) e.preventDefault();
+            const username = (document.getElementById('root-username')?.value || '').trim();
+            const password = document.getElementById('root-password')?.value || '';
+            const errEl = document.getElementById('root-login-error');
+            if (errEl) errEl.textContent = '';
+            try {
+                const res = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password }),
+                });
+                if (!res.ok) {
+                    if (errEl) errEl.textContent = 'Invalid root username or password.';
+                    return;
+                }
+                window.location.href = '/manage';
+            } catch (_) {
+                if (errEl) errEl.textContent = 'Authentication request failed.';
+            }
+        }
+
+        async function handleRootLogout() {
+            try {
+                await fetch('/api/auth/logout', { method: 'POST' });
+            } catch (_) {}
+            window.location.href = '/';
+        }
+
+        function guardUnauthorized(res) {
+            if (res && res.status === 401) {
+                setStudioStatus('Root login required (/manage)');
+                return true;
+            }
+            return false;
+        }
+
+        function toggleMotionStudio(forceState) {
+            const drawer = document.getElementById('motion-studio-drawer');
+            const btn = document.getElementById('motion-studio-toggle-btn');
+            if (!drawer || !btn) return;
+            const open = typeof forceState === 'boolean' ? forceState : drawer.classList.contains('hidden');
+            drawer.classList.toggle('hidden', !open);
+            drawer.setAttribute('aria-hidden', String(!open));
+            btn.setAttribute('aria-expanded', String(open));
+            if (open) {
+                const cfg = window.__lugataMotionConfig || {};
+                renderSpringOscilloscope(Number(cfg.scroll_k || 140), Number(cfg.scroll_c || 23.66));
+            }
+        }
+
+        function renderSpringOscilloscope(k, c) {
+            const safeK = Math.min(800, Math.max(15, Number(k) || 140));
+            const safeC = Math.min(160, Math.max(2, Number(c) || 23.66));
+            const zeta = safeC / (2 * Math.sqrt(safeK));
+            const regime = zeta < 0.94 ? 'Underdamped' : (zeta <= 1.08 ? 'Critical' : 'Overdamped');
+
+            document.querySelectorAll('[data-osc-badge]').forEach((el) => {
+                el.textContent = `zeta=${zeta.toFixed(2)} - ${regime}`;
+            });
+
+            const sim = new JsRk4Spring('smooth', 0);
+            sim.set_custom(safeK, safeC, 0.0005);
+            sim.set_target(1);
+            const steps = 72;
+            const pts = [0];
+            for (let i = 0; i < steps; i++) {
+                pts.push(sim.step(1 / 60));
+            }
+
+            document.querySelectorAll('[data-osc-path]').forEach((pathEl) => {
+                const svg = pathEl.closest('svg');
+                const vb = svg?.viewBox?.baseVal;
+                const w = vb && vb.width ? vb.width : 300;
+                const h = vb && vb.height ? vb.height : 72;
+                const yZero = h * 0.86;
+                const yOne = h * 0.30;
+                const span = yZero - yOne;
+                const d = pts
+                    .map((val, idx) => {
+                        const x = (idx / steps) * w;
+                        const y = Math.min(h - 4, Math.max(4, yZero - val * span));
+                        return `${idx === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
+                    })
+                    .join(' ');
+                pathEl.setAttribute('d', d);
+            });
+        }
+
+        function syncStudioFields(cfg) {
+            const fields = ['scroll_k', 'scroll_c', 'bench_k', 'bench_c', 'hero_flip_deg', 'parallax_scale', 'stagger_ms', 'easing'];
+            fields.forEach((key) => {
+                const val = cfg[key];
+                if (val === undefined) return;
+                document.querySelectorAll(`[data-studio-field="${key}"]`).forEach((input) => {
+                    if (document.activeElement !== input) input.value = String(val);
+                });
+                document.querySelectorAll(`[data-studio-val="${key}"]`).forEach((badge) => {
+                    if (typeof val === 'number') {
+                        badge.textContent = key === 'parallax_scale' ? val.toFixed(2) : (key === 'scroll_c' ? val.toFixed(1) : String(Math.round(val)));
+                    } else {
+                        badge.textContent = String(val);
+                    }
+                });
+            });
+        }
 
         const THEME_DEFAULT_COLORS = {
             'theme.dark_bg': '#08080a',
@@ -336,33 +544,6 @@ pub fn script() -> &'static str {
                 'theme.light_accent': '#3730a3',
             },
         };
-
-        function normalizeThemeHex(raw) {
-            const v = String(raw || '').trim().toLowerCase();
-            return /^#[0-9a-f]{6}$/.test(v) ? v : null;
-        }
-
-        function applyThemeColorsDom(texts) {
-            if (!texts || typeof texts !== 'object') return;
-            const rootStyle = document.documentElement.style;
-            Object.entries(THEME_COLOR_MAP).forEach(([key, cssVar]) => {
-                const hex = normalizeThemeHex(texts[key]);
-                if (!hex) return;
-                rootStyle.setProperty(cssVar, hex);
-                if (key === 'theme.dark_accent') {
-                    rootStyle.setProperty('--theme-dark-on-accent', contrastOnHex(hex));
-                } else if (key === 'theme.light_accent') {
-                    rootStyle.setProperty('--theme-light-on-accent', contrastOnHex(hex));
-                }
-                document.querySelectorAll(`[data-theme-color-picker="${key}"]`).forEach((el) => {
-                    if (document.activeElement !== el) el.value = hex;
-                });
-                document.querySelectorAll(`[data-theme-color-hex="${key}"]`).forEach((el) => {
-                    if (document.activeElement !== el) el.value = hex;
-                });
-            });
-            updateThemeLivePreview();
-        }
 
         function onThemeColorInput(key, value) {
             const hex = normalizeThemeHex(value);
@@ -420,21 +601,6 @@ pub fn script() -> &'static str {
         function hslToHex(h, s, l) {
             const [r, g, b] = hslToRgb(h, s, l);
             return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
-        }
-
-        function hexToRgb(hex) {
-            const norm = normalizeThemeHex(hex);
-            if (!norm) return [0, 0, 0];
-            return [
-                parseInt(norm.slice(1, 3), 16),
-                parseInt(norm.slice(3, 5), 16),
-                parseInt(norm.slice(5, 7), 16),
-            ];
-        }
-
-        function contrastOnHex(hex) {
-            const [r, g, b] = hexToRgb(hex);
-            return (r * 299 + g * 587 + b * 114) / 1000 > 152 ? '#0a0a0c' : '#ffffff';
         }
 
         function hexToHsl(hex) {
@@ -1219,69 +1385,6 @@ pub fn script() -> &'static str {
             }
         }
 
-        function applyProjectImageDom(id, rawUrl) {
-            const url = (rawUrl || '').trim();
-            document.querySelectorAll(`[data-project-img="${id}"]`).forEach((img) => {
-                img.src = url;
-                img.classList.toggle('hidden', !url);
-                img.classList.toggle('block', Boolean(url));
-            });
-            document.querySelectorAll(`[data-project-media-wrap="${id}"]`).forEach((wrap) => {
-                wrap.classList.toggle('hidden', !url);
-                wrap.classList.toggle('block', Boolean(url));
-            });
-        }
-
-        function applyPortraitDom(profile) {
-            if (!profile) return;
-            const filter = profile.avatar_filter || 'editorial-mono';
-            const frontUrl = profile.avatar_url || '/assets/images/portrait.png';
-            const backUrl = profile.avatar_back_url || '';
-            const isSvg = filter === 'vector-svg';
-
-            const heroImg = document.getElementById('hero-portrait-img');
-            const heroSvg = document.getElementById('hero-portrait-svg');
-            if (heroImg) {
-                heroImg.src = frontUrl;
-                heroImg.className = isSvg
-                    ? 'hidden'
-                    : (filter === 'full-color'
-                        ? 'w-full h-full object-cover object-top grayscale-0 transition-all duration-500'
-                        : 'w-full h-full object-cover object-top grayscale contrast-[1.08] hover:grayscale-0 transition-all duration-500');
-            }
-            if (heroSvg) {
-                heroSvg.classList.toggle('hidden', !isSvg);
-            }
-
-            const backImg = document.getElementById('hero-portrait-back-img');
-            if (backImg) {
-                backImg.src = backUrl;
-                backImg.classList.toggle('hidden', !backUrl);
-            }
-
-            const prev = document.getElementById('manage-portrait-preview');
-            if (prev) prev.src = frontUrl;
-            const backPrev = document.getElementById('manage-portrait-back-preview');
-            if (backPrev) {
-                backPrev.src = backUrl;
-                backPrev.classList.toggle('hidden', !backUrl);
-            }
-
-            const urlIn = document.getElementById('media-avatar-url');
-            if (urlIn && document.activeElement !== urlIn) urlIn.value = frontUrl.split('?')[0];
-            const backIn = document.getElementById('media-avatar-back-url');
-            if (backIn && document.activeElement !== backIn) backIn.value = backUrl.split('?')[0];
-
-            document.querySelectorAll('[data-portrait-filter-btn]').forEach((btn) => {
-                const active = btn.dataset.portraitFilterBtn === filter;
-                btn.setAttribute('aria-pressed', String(active));
-                btn.classList.toggle('bg-neutral-950', active);
-                btn.classList.toggle('text-white', active);
-                btn.classList.toggle('dark:bg-white', active);
-                btn.classList.toggle('dark:text-neutral-950', active);
-            });
-        }
-
         async function uploadStudioImage(ev, target) {
             const file = ev?.target?.files?.[0];
             if (!file) return;
@@ -1404,59 +1507,6 @@ pub fn script() -> &'static str {
             } catch (_) {
                 setStudioStatus('Image update error');
             }
-        }
-
-        async function initMotionStudio() {
-            const cfg = window.__lugataMotionConfig || {};
-            renderSpringOscilloscope(Number(cfg.scroll_k || 140), Number(cfg.scroll_c || 23.66));
-            initAdobeColorWheel();
-            try {
-                const [authRes, animRes, imgRes, projRes] = await Promise.all([
-                    fetch('/api/auth/session'),
-                    fetch('/api/animations'),
-                    fetch('/api/images'),
-                    fetch('/api/projects'),
-                ]);
-                if (authRes.ok) {
-                    const session = await authRes.json();
-                    const widget = document.getElementById('motion-studio-widget');
-                    if (widget) {
-                        widget.classList.toggle('hidden', !session.authenticated);
-                    }
-                    if (session.authenticated) {
-                        refreshContactInbox();
-                    }
-                }
-                if (animRes.ok) {
-                    const snap = await animRes.json();
-                    __studioSnapshotCache = snap;
-                    applySoftcodeConfig(snap);
-                    applyPortraitDom(snap.profile);
-                }
-                if (imgRes.ok) {
-                    const media = await imgRes.json();
-                    applyPortraitDom(media);
-                    if (media.project_images) {
-                        Object.entries(media.project_images).forEach(([id, url]) => applyProjectImageDom(id, url));
-                    }
-                }
-                if (projRes.ok) {
-                    const list = await projRes.json();
-                    const sel = document.getElementById('drawer-project-id');
-                    if (sel && Array.isArray(list) && list.length) {
-                        sel.replaceChildren();
-                        list.forEach((p) => {
-                            const opt = document.createElement('option');
-                            opt.value = String(p.id);
-                            opt.textContent = `#${String(p.id).padStart(2, '0')} ${p.title}`;
-                            sel.appendChild(opt);
-                        });
-                    }
-                }
-                if (document.getElementById('manage-analytics-panel')) {
-                    refreshAnalyticsDashboard();
-                }
-            } catch (_) {}
         }
 
         // =========================================================================

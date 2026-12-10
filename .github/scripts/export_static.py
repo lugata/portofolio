@@ -8,10 +8,85 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 THEME_BOOT_END = "}catch(_){document.documentElement.classList.add('dark');}</script>"
+_ESBUILD_CMD: list[str] | None = None
+
+
+def resolve_esbuild_cmd() -> list[str] | None:
+    global _ESBUILD_CMD
+    if _ESBUILD_CMD is not None:
+        return _ESBUILD_CMD or None
+    direct = shutil.which("esbuild")
+    if direct:
+        _ESBUILD_CMD = [direct]
+        return _ESBUILD_CMD
+    npx = shutil.which("npx")
+    if npx:
+        _ESBUILD_CMD = [npx, "--yes", "esbuild"]
+        return _ESBUILD_CMD
+    _ESBUILD_CMD = []
+    return None
+
+
+def minify_code(code: str, loader: str) -> str:
+    if not code.strip():
+        return code
+    cmd = resolve_esbuild_cmd()
+    if not cmd:
+        return code
+    proc = subprocess.run(
+        [*cmd, f"--loader={loader}", "--minify"],
+        input=code.encode("utf-8"),
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        return code
+    return proc.stdout.decode("utf-8").strip()
+
+
+def minify_inline_html_assets(html: str) -> str:
+    if not resolve_esbuild_cmd():
+        return html
+
+    style_re = re.compile(r"(<style\b[^>]*>)(.*?)(</style>)", flags=re.DOTALL | re.IGNORECASE)
+    script_re = re.compile(r"(<script\b[^>]*>)(.*?)(</script>)", flags=re.DOTALL | re.IGNORECASE)
+
+    def min_style(m: re.Match[str]) -> str:
+        return f"{m.group(1)}{minify_code(m.group(2), 'css')}{m.group(3)}"
+
+    def min_script(m: re.Match[str]) -> str:
+        open_tag, body, close_tag = m.group(1), m.group(2), m.group(3)
+        if not body.strip() or re.search(r"\bsrc\s*=", open_tag, flags=re.IGNORECASE):
+            return m.group(0)
+        return f"{open_tag}{minify_code(body, 'js')}{close_tag}"
+
+    html = style_re.sub(min_style, html)
+    html = script_re.sub(min_script, html)
+    return html
+
+
+def rewrite_js_paths(js_text: str, bp: str) -> str:
+    if not bp:
+        return js_text
+    js_replacements = (
+        ("fetch('/api/", f"fetch('{bp}/api/"),
+        ("fetch(`/api/", f"fetch(`{bp}/api/"),
+        ("'/assets/images/", f"'{bp}/assets/images/"),
+        ("'/assets/studio-admin.js'", f"'{bp}/assets/studio-admin.js'"),
+        ("pathname.startsWith('/projects')", f"pathname.startsWith('{bp}/projects')"),
+        ("pathname.startsWith('/manage')", f"pathname.startsWith('{bp}/manage')"),
+        ("window.location.href = '/manage';", f"window.location.href = '{bp}/manage/';"),
+        ("window.location.href = '/';", f"window.location.href = '{bp}/';"),
+    )
+    for old, new in js_replacements:
+        js_text = js_text.replace(old, new)
+    return js_text
 
 
 def normalize_base_path(raw: str) -> str:
@@ -21,6 +96,14 @@ def normalize_base_path(raw: str) -> str:
     if not cleaned.startswith("/"):
         cleaned = "/" + cleaned
     return cleaned.rstrip("/")
+
+
+def _open_url(req: urllib.request.Request, timeout: int = 15):
+    host = (urllib.parse.urlparse(req.full_url).hostname or "").lower()
+    if host in {"127.0.0.1", "localhost", "::1"}:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        return opener.open(req, timeout=timeout)
+    return urllib.request.urlopen(req, timeout=timeout)
 
 
 def fetch_bytes(
@@ -36,7 +119,7 @@ def fetch_bytes(
     if cookie:
         headers["Cookie"] = cookie
     req = urllib.request.Request(url, headers=headers, method="GET")
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with _open_url(req, timeout=15) as resp:
         if resp.status != 200:
             raise RuntimeError(f"GET {url} returned HTTP {resp.status}")
         return resp.read()
@@ -52,7 +135,7 @@ def login_local_root(base_url: str) -> str:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with _open_url(req, timeout=15) as resp:
         if resp.status != 200:
             raise RuntimeError(f"POST /api/auth/login failed with HTTP {resp.status}")
         for raw_cookie in resp.headers.get_all("Set-Cookie", []):
@@ -94,7 +177,7 @@ def rewrite_html(
         bridge_src = f"{bp}/static/supabase-bridge.js" if bp else "/static/supabase-bridge.js"
         bridge_tags = (
             f"<script>window.__LUGATA_SUPABASE__={cfg_json};</script>"
-            f'<script src="{bridge_src}"></script>'
+            f'<script defer src="{bridge_src}"></script>'
         )
         if THEME_BOOT_END in html:
             html = html.replace(THEME_BOOT_END, THEME_BOOT_END + "\n" + bridge_tags, 1)
@@ -120,17 +203,20 @@ def rewrite_html(
 
     html = attr_re.sub(replace_attr, html)
 
-    js_replacements = (
-        ("fetch('/api/", f"fetch('{bp}/api/"),
-        ("fetch(`/api/", f"fetch(`{bp}/api/"),
-        ("'/assets/images/", f"'{bp}/assets/images/"),
-        ("pathname.startsWith('/projects')", f"pathname.startsWith('{bp}/projects')"),
-        ("pathname.startsWith('/manage')", f"pathname.startsWith('{bp}/manage')"),
-        ("window.location.href = '/manage';", f"window.location.href = '{bp}/manage/';"),
-        ("window.location.href = '/';", f"window.location.href = '{bp}/';"),
-    )
-    for old, new in js_replacements:
-        html = html.replace(old, new)
+    srcset_re = re.compile(r'(srcset|imagesrcset)="([^"]*)"')
+
+    def replace_srcset(match: re.Match[str]) -> str:
+        attr, val = match.group(1), match.group(2)
+        parts = []
+        for item in val.split(","):
+            seg = item.strip()
+            if seg.startswith("/") and not seg.startswith("//") and not seg.startswith(bp + "/"):
+                seg = f"{bp}{seg}"
+            parts.append(seg)
+        return f'{attr}="{", ".join(parts)}"'
+
+    html = srcset_re.sub(replace_srcset, html)
+    html = rewrite_js_paths(html, bp)
 
     if f"{bp}{bp}/" in html:
         raise RuntimeError(f"Detected double base-path prefix {bp}{bp}/ in rewritten HTML")
@@ -200,20 +286,24 @@ def export_site(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. HTML pages
-    home_html = rewrite_html(
-        fetch_bytes(base_url, "/", accept="text/html").decode("utf-8"),
-        bp,
-        supabase_url=supabase_url,
-        supabase_anon_key=supabase_anon_key,
+    home_html = minify_inline_html_assets(
+        rewrite_html(
+            fetch_bytes(base_url, "/", accept="text/html").decode("utf-8"),
+            bp,
+            supabase_url=supabase_url,
+            supabase_anon_key=supabase_anon_key,
+        )
     )
     write_bytes(out_dir / "index.html", home_html.encode("utf-8"))
     write_bytes(out_dir / "404.html", home_html.encode("utf-8"))
 
-    projects_html = rewrite_html(
-        fetch_bytes(base_url, "/projects", accept="text/html").decode("utf-8"),
-        bp,
-        supabase_url=supabase_url,
-        supabase_anon_key=supabase_anon_key,
+    projects_html = minify_inline_html_assets(
+        rewrite_html(
+            fetch_bytes(base_url, "/projects", accept="text/html").decode("utf-8"),
+            bp,
+            supabase_url=supabase_url,
+            supabase_anon_key=supabase_anon_key,
+        )
     )
     write_bytes(out_dir / "projects" / "index.html", projects_html.encode("utf-8"))
 
@@ -238,22 +328,34 @@ def export_site(
         supabase_anon_key=supabase_anon_key,
         inject_head=False,
     )
-    manage_page = manage_gate_html.replace(
-        "</body>",
-        f'<template id="static-manage-studio-tpl">{manage_inner}</template></body>',
-        1,
+    manage_page = minify_inline_html_assets(
+        manage_gate_html.replace(
+            "</body>",
+            f'<template id="static-manage-studio-tpl">{manage_inner}</template></body>',
+            1,
+        )
     )
     write_bytes(out_dir / "manage" / "index.html", manage_page.encode("utf-8"))
 
-    # 2. Markdown, robots, and default portrait asset
+    # 2. Markdown, robots, responsive portrait assets, and studio admin runtime
     index_md = fetch_bytes(base_url, "/index.md", accept="text/markdown")
     write_bytes(out_dir / "index.md", index_md)
     write_bytes(out_dir / "portfolio.md", index_md)
     write_bytes(out_dir / "robots.txt", fetch_bytes(base_url, "/robots.txt"))
-    write_bytes(
-        out_dir / "assets" / "images" / "portrait.png",
-        fetch_bytes(base_url, "/assets/images/portrait.png"),
-    )
+    for portrait_file in (
+        "portrait.png",
+        "portrait-480.webp",
+        "portrait-960.webp",
+        "portrait-480.avif",
+        "portrait-960.avif",
+    ):
+        write_bytes(
+            out_dir / "assets" / "images" / portrait_file,
+            fetch_bytes(base_url, f"/assets/images/{portrait_file}"),
+        )
+    admin_js_raw = fetch_bytes(base_url, "/assets/studio-admin.js").decode("utf-8")
+    admin_js_out = minify_code(rewrite_js_paths(admin_js_raw, bp), "js")
+    write_bytes(out_dir / "assets" / "studio-admin.js", admin_js_out.encode("utf-8"))
 
     # 3. Static JSON endpoints
     projects_raw = fetch_bytes(base_url, "/api/projects", accept="application/json")
@@ -282,11 +384,12 @@ def export_site(
         raw = fetch_bytes(base_url, endpoint, accept="application/json")
         write_bytes(out_dir / rel, rewrite_json_bytes(raw, bp))
 
-    # 4. Copy public/ -> dist/static/ + supabase-bridge.js
+    # 4. Copy public/ -> dist/static/ + minified supabase-bridge.js
     if public_dir.exists():
         shutil.copytree(public_dir, out_dir / "static", dirs_exist_ok=True)
     bridge_src = Path(__file__).resolve().parent / "supabase_bridge.js"
-    write_bytes(out_dir / "static" / "supabase-bridge.js", bridge_src.read_bytes())
+    bridge_min = minify_code(bridge_src.read_text(encoding="utf-8"), "js")
+    write_bytes(out_dir / "static" / "supabase-bridge.js", bridge_min.encode("utf-8"))
 
     # 5. Disable Jekyll on GitHub Pages
     write_bytes(out_dir / ".nojekyll", b"")

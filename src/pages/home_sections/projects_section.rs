@@ -57,8 +57,8 @@ pub fn render_with_state(
             r###"
             <div data-archive-section class="mt-14 pt-8 border-t border-black/10 dark:border-white/10">
                 <div class="flex items-baseline justify-between gap-4 mb-4">
-                    <h3 data-copy="projects.archive_heading" class="text-sm font-mono uppercase tracking-[0.14em] text-neutral-500 dark:text-neutral-400">{archive_heading}</h3>
-                    <span data-copy="projects.archive_badge" class="text-xs font-mono text-neutral-500 dark:text-neutral-400">{archive_badge}</span>
+                    <h3 data-copy="projects.archive_heading" class="text-sm font-mono uppercase tracking-[0.14em] text-neutral-600 dark:text-neutral-400">{archive_heading}</h3>
+                    <span data-copy="projects.archive_badge" class="text-xs font-mono text-neutral-600 dark:text-neutral-400">{archive_badge}</span>
                 </div>
                 <div class="divide-y-0">
                     {archive_rows}

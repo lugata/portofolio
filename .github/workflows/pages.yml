@@ -94,7 +94,12 @@ jobs:
             dist/static/styles.css \
             dist/static/supabase-bridge.js \
             dist/static/wasm/lugata_llm_bg.wasm \
+            dist/assets/studio-admin.js \
             dist/assets/images/portrait.png \
+            dist/assets/images/portrait-480.webp \
+            dist/assets/images/portrait-960.webp \
+            dist/assets/images/portrait-480.avif \
+            dist/assets/images/portrait-960.avif \
             dist/api/ask/context \
             dist/api/projects/1; do
             if [ ! -s "$f" ]; then
@@ -102,6 +107,8 @@ jobs:
               exit 1
             fi
           done
+          node --check dist/static/supabase-bridge.js
+          node --check dist/assets/studio-admin.js
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

@@ -12,7 +12,17 @@ pub fn script() -> &'static str {
             initScrollEngine();
             initSpringBench();
             if (typeof initMotionStudio === 'function') initMotionStudio();
-            if (typeof initAnalyticsTracker === 'function') initAnalyticsTracker();
+            if (typeof initAnalyticsTracker === 'function') {
+                const startAnalytics = () => {
+                    if (typeof requestIdleCallback === 'function') {
+                        requestIdleCallback(() => initAnalyticsTracker(), { timeout: 2500 });
+                    } else {
+                        setTimeout(() => initAnalyticsTracker(), 1200);
+                    }
+                };
+                if (document.readyState === 'complete') startAnalytics();
+                else window.addEventListener('load', startAnalytics, { once: true });
+            }
 
             if (window.location.pathname.startsWith('/projects') && /^#project-\d+$/.test(window.location.hash)) {
                 const id = window.location.hash.replace('#project-', '');
@@ -52,6 +62,9 @@ pub fn script() -> &'static str {
             const heroAboutRight = document.querySelector('[data-hero-about-right]');
 
             const connectors = [...document.querySelectorAll('[data-scroll-connector]')];
+            const connectorPairs = connectors
+                .map((conn) => [conn, conn.querySelector('[data-scroll-connector-fill]')])
+                .filter(([, fill]) => fill);
             const stackSection = document.getElementById('skills');
             const stackCols = [...document.querySelectorAll('[data-stack-col]')];
 
@@ -83,7 +96,16 @@ pub fn script() -> &'static str {
                     }
                 }
             };
-            ensureWaveLength();
+            if (waveSection && 'IntersectionObserver' in window) {
+                const wio = new IntersectionObserver((entries) => {
+                    if (entries.some((e) => e.isIntersecting)) {
+                        ensureWaveLength();
+                        wio.disconnect();
+                        schedule();
+                    }
+                }, { rootMargin: '250px 0px' });
+                wio.observe(waveSection);
+            }
 
             const footerEl = document.querySelector('[data-site-footer]');
             const footerCurtain = document.querySelector('[data-footer-curtain]');
@@ -200,6 +222,9 @@ pub fn script() -> &'static str {
             }
 
             const sectionIds = ['about', 'motion', 'projects', 'skills', 'experience', 'contact'];
+            const sectionEls = sectionIds
+                .map((id) => [id, document.getElementById(id)])
+                .filter(([, el]) => el);
             const navLinks = [...document.querySelectorAll('[data-nav-section]')];
 
             const clearHeroStyles = () => {
@@ -214,37 +239,61 @@ pub fn script() -> &'static str {
             let rafId = 0;
             const updateOnScroll = () => {
                 rafId = 0;
-                const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-                const scrollFrac = docHeight > 0 ? clamp(window.scrollY / docHeight, 0, 1) : 0;
-                if (progressBar) progressBar.style.transform = `scaleX(${scrollFrac.toFixed(4)})`;
-                if (navbar) navbar.classList.toggle('is-scrolled', window.scrollY > 36);
+                // PHASE 1: Batch all DOM geometry reads before any style/class writes (zero forced reflow)
+                const scrollY = window.scrollY;
+                const viewW = window.innerWidth;
+                const viewH = window.innerHeight;
+                const docHeight = document.documentElement.scrollHeight - viewH;
+                const isDesktop = viewW >= 768;
+                const isPinnedHero = viewH >= 520;
+                const pathname = window.location.pathname;
 
                 let currentSec = 'home';
-                if (window.location.pathname.startsWith('/projects')) {
+                if (pathname.startsWith('/projects')) {
                     currentSec = 'catalog';
-                } else if (window.location.pathname.startsWith('/manage')) {
+                } else if (pathname.startsWith('/manage')) {
                     currentSec = 'manage';
-                } else if (window.scrollY > 40) {
-                    for (const id of sectionIds) {
-                        const sec = document.getElementById(id);
-                        if (sec && sec.getBoundingClientRect().top <= window.innerHeight * 0.45) {
+                } else if (scrollY > 40) {
+                    const secLimit = viewH * 0.45;
+                    for (const [id, sec] of sectionEls) {
+                        if (sec.getBoundingClientRect().top <= secLimit) {
                             currentSec = id;
                         }
                     }
                 }
+
+                const heroRect = heroStage && heroPortrait && isPinnedHero
+                    ? heroStage.getBoundingClientRect()
+                    : null;
+                const portraitRect = heroStage && heroPortrait && !isPinnedHero
+                    ? (heroPortrait.parentElement || heroPortrait).getBoundingClientRect()
+                    : null;
+                const connTops = connectorPairs.map(([conn]) => conn.getBoundingClientRect().top);
+                const stackTop = isDesktop && stackSection && stackCols.length
+                    ? stackSection.getBoundingClientRect().top
+                    : 0;
+                const waveRect = waveSection ? waveSection.getBoundingClientRect() : null;
+                const footerTop = footerStage ? footerStage.getBoundingClientRect().top : 0;
+
+                if (waveRect && waveLength <= 0 && waveRect.top < viewH * 1.4) {
+                    ensureWaveLength();
+                }
+
+                // PHASE 2: Batch all DOM/style/class writes (no layout reads below this line)
+                const scrollFrac = docHeight > 0 ? clamp(scrollY / docHeight, 0, 1) : 0;
+                if (progressBar) progressBar.style.transform = `scaleX(${scrollFrac.toFixed(4)})`;
+                if (navbar) navbar.classList.toggle('is-scrolled', scrollY > 36);
+
                 navLinks.forEach(link => {
                     const active = link.dataset.navSection === currentSec;
                     link.classList.toggle('is-active', active);
                     link.classList.toggle('font-semibold', active);
                 });
 
-                const isDesktop = window.innerWidth >= 768;
-                const isPinnedHero = window.innerHeight >= 520;
                 if (heroStage && heroPortrait) {
-                    if (isPinnedHero) {
-                        const rect = heroStage.getBoundingClientRect();
-                        const travel = Math.max(1, heroStage.offsetHeight - window.innerHeight);
-                        const p = clamp(-rect.top / travel, 0, 1);
+                    if (isPinnedHero && heroRect) {
+                        const travel = Math.max(1, heroRect.height - viewH);
+                        const p = clamp(-heroRect.top / travel, 0, 1);
 
                         const pOut = clamp(p / 0.44, 0, 1);
                         const eOut = easeInOut(pOut);
@@ -264,8 +313,8 @@ pub fn script() -> &'static str {
                         const pFlip = clamp((p - 0.10) / 0.64, 0, 1);
                         const eFlip = easeInOut(pFlip);
                         const startY = isDesktop
-                            ? clamp(window.innerHeight * 0.145, 58, 138)
-                            : clamp(window.innerHeight * 0.11, 34, 88);
+                            ? clamp(viewH * 0.145, 58, 138)
+                            : clamp(viewH * 0.11, 34, 88);
                         const curY = startY * (1 - eFlip);
                         const flipDeg = Number(window.__lugataMotionConfig?.hero_flip_deg ?? 360);
                         const rotY = eFlip * flipDeg;
@@ -288,30 +337,25 @@ pub fn script() -> &'static str {
                                 : `translate3d(0, ${(20 * (1 - eIn)).toFixed(1)}px, 0)`;
                             heroAboutRight.style.pointerEvents = pIn > 0.4 ? 'auto' : 'none';
                         }
-                    } else {
+                    } else if (portraitRect) {
                         clearHeroStyles();
-                        const pRect = heroPortrait.getBoundingClientRect();
-                        const vpH = Math.max(1, window.innerHeight);
-                        const cp = clamp((vpH * 0.72 - pRect.top) / Math.max(1, vpH * 0.75 + pRect.height * 0.4), 0, 1);
+                        const vpH = Math.max(1, viewH);
+                        const cp = clamp((vpH * 0.72 - portraitRect.top) / Math.max(1, vpH * 0.75 + portraitRect.height * 0.4), 0, 1);
                         const flipDeg = Number(window.__lugataMotionConfig?.hero_flip_deg ?? 360);
                         const rotY = easeInOut(cp) * flipDeg;
                         heroPortrait.style.transform = `rotateY(${rotY.toFixed(1)}deg)`;
                     }
                 }
 
-                for (const conn of connectors) {
-                    const fill = conn.querySelector('[data-scroll-connector-fill]');
-                    if (!fill) continue;
-                    const cRect = conn.getBoundingClientRect();
-                    const cp = clamp((window.innerHeight * 0.86 - cRect.top) / (window.innerHeight * 0.42), 0, 1);
-                    fill.style.transform = `scaleY(${cp.toFixed(3)})`;
+                for (let i = 0; i < connectorPairs.length; i++) {
+                    const cp = clamp((viewH * 0.86 - connTops[i]) / (viewH * 0.42), 0, 1);
+                    connectorPairs[i][1].style.transform = `scaleY(${cp.toFixed(3)})`;
                 }
 
                 const pScale = Number(window.__lugataMotionConfig?.parallax_scale ?? 1.0);
                 if (stackSection && stackCols.length) {
                     if (isDesktop) {
-                        const sRect = stackSection.getBoundingClientRect();
-                        const sp = clamp((window.innerHeight * 0.92 - sRect.top) / (window.innerHeight * 0.65), 0, 1);
+                        const sp = clamp((viewH * 0.92 - stackTop) / (viewH * 0.65), 0, 1);
                         const rem = 1 - easeInOut(sp);
                         stackCols.forEach((col, i) => {
                             const dy = rem * (18 + i * 16) * pScale;
@@ -322,11 +366,9 @@ pub fn script() -> &'static str {
                     }
                 }
 
-                if (waveSection) {
-                    ensureWaveLength();
-                    const wRect = waveSection.getBoundingClientRect();
+                if (waveRect) {
                     const wSpeed = Math.max(0.2, Number(window.__lugataMotionConfig?.wave_speed ?? 1.0));
-                    const wp = clamp(((window.innerHeight * 0.84 - wRect.top) / Math.max(1, wRect.height * 0.68)) * wSpeed, 0, 1);
+                    const wp = clamp(((viewH * 0.84 - waveRect.top) / Math.max(1, waveRect.height * 0.68)) * wSpeed, 0, 1);
                     if (wavePath && waveLength > 0) {
                         wavePath.style.strokeDashoffset = (waveLength * (1 - wp)).toFixed(1);
                     }
@@ -344,8 +386,7 @@ pub fn script() -> &'static str {
                 }
 
                 if (footerStage) {
-                    const fRect = footerStage.getBoundingClientRect();
-                    const fp = clamp((window.innerHeight - fRect.top) / (window.innerHeight * 0.85), 0, 1);
+                    const fp = clamp((viewH - footerTop) / (viewH * 0.85), 0, 1);
                     const remain = 1 - easeInOut(fp);
                     lastScrollRemain = remain;
                     if (footerCurtain) {
@@ -574,7 +615,7 @@ pub fn script() -> &'static str {
 
             initSmoothScroll();
             if (typeof initFooterGame === 'function') initFooterGame();
-            updateOnScroll();
+            schedule();
         }
     "###
 }

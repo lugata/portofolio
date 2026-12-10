@@ -132,8 +132,8 @@ pub fn script() -> &'static str {
                     const active = Number(btn.dataset.stopBtn) === idx;
                     btn.setAttribute('aria-pressed', String(active));
                     btn.className = active
-                        ? 'bench-stop-btn is-active px-2.5 py-1 rounded-md text-[11px] font-mono bg-black/[0.08] dark:bg-white/[0.12] text-neutral-950 dark:text-white transition-colors cursor-pointer'
-                        : 'bench-stop-btn px-2.5 py-1 rounded-md text-[11px] font-mono text-neutral-600 dark:text-neutral-400 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition-colors cursor-pointer';
+                        ? 'bench-stop-btn is-active px-2.5 py-1 rounded-md text-[11px] font-mono bg-black/[0.08] dark:bg-white/[0.12] text-neutral-950 dark:text-white cursor-pointer'
+                        : 'bench-stop-btn px-2.5 py-1 rounded-md text-[11px] font-mono text-neutral-600 dark:text-neutral-400 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] cursor-pointer';
                 });
                 if (skillLine && STOP_SKILLS[idx]) {
                     skillLine.textContent = STOP_SKILLS[idx];

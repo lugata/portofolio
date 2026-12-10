@@ -25,6 +25,10 @@ pub fn router(state: AppState, base_path: proa::BasePath) -> Result<Router, Fram
         .route("/portfolio.md", get(pages::home::markdown))
         .route("/assets/images/{file}", get(static_assets::image_asset))
         .route(
+            "/assets/studio-admin.js",
+            get(static_assets::studio_admin_script),
+        )
+        .route(
             "/api/projects",
             get(endpoints::projects::list).post(endpoints::projects::create),
         )

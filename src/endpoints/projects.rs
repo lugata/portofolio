@@ -6,7 +6,7 @@ use axum::{
 
 use crate::app::AppState;
 use crate::endpoints::auth::{json_response, require_root};
-use crate::models::{escape_json, json, text, Project, ProjectDomain};
+use crate::models::{escape_json, json, project_links, text, Project, ProjectDomain};
 
 fn err_json(status: StatusCode, msg: &str) -> Response {
     json_response(status, format!(r#"{{"error":"{}"}}"#, escape_json(msg)))
@@ -27,16 +27,27 @@ fn project_to_json(p: &Project, image_url: Option<&str>) -> String {
         .iter()
         .map(|s| format!(r#""{}""#, escape_json(s)))
         .collect();
+    let links_json: Vec<String> = project_links(&p.title)
+        .iter()
+        .map(|(label, url)| {
+            format!(
+                r#"{{"label":"{}","url":"{}"}}"#,
+                escape_json(label),
+                escape_json(url)
+            )
+        })
+        .collect();
     let domain = ProjectDomain::from_project(p).slug();
     let img = image_url.unwrap_or("");
     format!(
-        r#"{{"id":{},"title":"{}","domain":"{}","description":"{}","image_url":"{}","tech_stack":[{}]}}"#,
+        r#"{{"id":{},"title":"{}","domain":"{}","description":"{}","image_url":"{}","tech_stack":[{}],"links":[{}]}}"#,
         p.id,
         escape_json(&p.title),
         domain,
         escape_json(&p.description),
         escape_json(img),
-        stack_json.join(",")
+        stack_json.join(","),
+        links_json.join(","),
     )
 }
 

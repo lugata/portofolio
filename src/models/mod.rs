@@ -15,7 +15,7 @@ pub use contact::{
     ContactStore,
 };
 pub use copy::{SiteCopy, COPY_GROUPS, COPY_SPECS};
-pub use project::{Project, ProjectDomain, ProjectStore};
+pub use project::{project_links, Project, ProjectDomain, ProjectStore};
 pub use studio::{
     default_profile, default_snapshot, sync_profile_to_texts, sync_texts_to_profile,
     AnimationPreset, GlobalMotionConfig, ProfileConfig, SectionAnimation, StudioSnapshot,

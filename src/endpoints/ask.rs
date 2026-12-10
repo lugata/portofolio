@@ -1,6 +1,10 @@
 use axum::{extract::State, http::StatusCode, response::Response};
 
-use crate::{app::AppState, endpoints::auth::json_response, models::escape_json};
+use crate::{
+    app::AppState,
+    endpoints::auth::json_response,
+    models::{escape_json, project_links},
+};
 
 const ENGINE_ID: &str = "rust-wasm-micro-lm";
 const MODEL_NAME: &str = "Lugata Micro-LM (Rust WASM)";
@@ -199,12 +203,34 @@ pub async fn context(State(state): State<AppState>) -> Response {
 
     for project in &projects {
         let stack = project.tech_stack.join(", ");
+        let links = project_links(&project.title);
+        let fallback_url = format!("/projects/{}", project.id);
+        let (body, url) = if links.is_empty() {
+            (
+                format!("{} [{stack}]: {}", project.title, project.description),
+                fallback_url,
+            )
+        } else {
+            let link_list: Vec<String> = links
+                .iter()
+                .map(|(label, href)| format!("{label}: {href}"))
+                .collect();
+            (
+                format!(
+                    "{} [{stack}]: {} Links: {}",
+                    project.title,
+                    project.description,
+                    link_list.join(" | ")
+                ),
+                links[0].1.to_string(),
+            )
+        };
         push_row(
             &mut rows,
             "project",
             &format!("{} ({stack})", project.title),
-            &format!("{} [{stack}]: {}", project.title, project.description),
-            &format!("/projects/{}", project.id),
+            &body,
+            &url,
         );
     }
 

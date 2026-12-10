@@ -8,6 +8,10 @@ use axum::{
 use tower_http::services::ServeDir;
 
 const DEFAULT_PORTRAIT_PNG: &[u8] = include_bytes!("../Dauw Bastha Fiastat Lugata.png");
+const DEFAULT_PORTRAIT_480_WEBP: &[u8] = include_bytes!("assets/portrait-480.webp");
+const DEFAULT_PORTRAIT_960_WEBP: &[u8] = include_bytes!("assets/portrait-960.webp");
+const DEFAULT_PORTRAIT_480_AVIF: &[u8] = include_bytes!("assets/portrait-480.avif");
+const DEFAULT_PORTRAIT_960_AVIF: &[u8] = include_bytes!("assets/portrait-960.avif");
 const FAVICON_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0a0a0c"/><text x="16" y="22" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="17" font-weight="800">L.</text></svg>"##;
 pub const IMAGES_DIR: &str = "storage/public/images";
 
@@ -38,6 +42,8 @@ fn image_content_type(file: &str) -> Option<&'static str> {
         Some("image/jpeg")
     } else if lower.ends_with(".webp") {
         Some("image/webp")
+    } else if lower.ends_with(".avif") {
+        Some("image/avif")
     } else if lower.ends_with(".gif") {
         Some("image/gif")
     } else if lower.ends_with(".svg") {
@@ -68,29 +74,40 @@ pub async fn image_asset(Path(file): Path<String>) -> Response {
             .into_response();
     }
 
-    if file == "portrait.png" {
+    if let Some((ct, bytes)) = match file.as_str() {
+        "portrait.png" => Some(("image/png", DEFAULT_PORTRAIT_PNG)),
+        "portrait-480.webp" => Some(("image/webp", DEFAULT_PORTRAIT_480_WEBP)),
+        "portrait-960.webp" => Some(("image/webp", DEFAULT_PORTRAIT_960_WEBP)),
+        "portrait-480.avif" => Some(("image/avif", DEFAULT_PORTRAIT_480_AVIF)),
+        "portrait-960.avif" => Some(("image/avif", DEFAULT_PORTRAIT_960_AVIF)),
+        "favicon.svg" => Some(("image/svg+xml", FAVICON_SVG)),
+        _ => None,
+    } {
         return (
             StatusCode::OK,
             [
-                (header::CONTENT_TYPE, "image/png"),
+                (header::CONTENT_TYPE, ct),
                 (header::CACHE_CONTROL, "public, max-age=3600"),
             ],
-            DEFAULT_PORTRAIT_PNG,
-        )
-            .into_response();
-    }
-
-    if file == "favicon.svg" {
-        return (
-            StatusCode::OK,
-            [
-                (header::CONTENT_TYPE, "image/svg+xml"),
-                (header::CACHE_CONTROL, "public, max-age=3600"),
-            ],
-            FAVICON_SVG,
+            bytes,
         )
             .into_response();
     }
 
     StatusCode::NOT_FOUND.into_response()
+}
+
+pub async fn studio_admin_script() -> Response {
+    (
+        StatusCode::OK,
+        [
+            (
+                header::CONTENT_TYPE,
+                "application/javascript; charset=utf-8",
+            ),
+            (header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        crate::components::motion::motion_admin_script(),
+    )
+        .into_response()
 }

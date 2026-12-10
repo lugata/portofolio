@@ -22,19 +22,19 @@ static FOOTER_HTML: LazyLock<String> =
 /// Renders the editorial footer and Stack Breaker interactive mini-game stage.
 pub fn render_footer_with_copy(copy: &SiteCopy) -> String {
     let explore_links: String = [
-        ("/#about", "nav.about"),
-        ("/#skills", "nav.skills"),
-        ("/projects", "nav.projects"),
-        ("/#experience", "nav.experience"),
-        ("/api/projects", "nav.api"),
-        ("/#contact", "nav.contact"),
+        ("/#about", "nav.about", ""),
+        ("/#skills", "nav.skills", ""),
+        ("/projects", "nav.projects", r#" aria-label="Open all projects archive""#),
+        ("/#experience", "nav.experience", ""),
+        ("/api/projects", "nav.api", r#" aria-label="Open raw projects JSON API""#),
+        ("/#contact", "nav.contact", ""),
     ]
     .into_iter()
-    .map(|(href, copy_key)| {
+    .map(|(href, copy_key, aria_attr)| {
         let label = copy.esc(copy_key);
         // proa-perf-ok: pre-escaped static footer slot-roll link template
         format!(
-            r###"<a href="{href}" class="footer-roll-link hover:text-neutral-950 dark:hover:text-white transition-colors no-underline"><span class="footer-roll-mask"><span class="footer-roll-track"><span data-copy="{copy_key}">{label}</span><span aria-hidden="true" data-copy="{copy_key}">{label}</span></span></span></a>"###
+            r###"<a href="{href}"{aria_attr} class="footer-roll-link hover:text-neutral-950 dark:hover:text-white transition-colors no-underline"><span class="footer-roll-mask"><span class="footer-roll-track"><span data-copy="{copy_key}">{label}</span><span aria-hidden="true" data-copy="{copy_key}">{label}</span></span></span></a>"###
         )
     })
     .collect();
@@ -136,7 +136,7 @@ pub fn render_footer_with_copy(copy: &SiteCopy) -> String {
     <div data-footer-curtain class="w-full px-6 sm:px-10 lg:px-16">
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-8 pb-10">
             <div class="space-y-3">
-                <p class="font-mono text-[10px] uppercase tracking-[0.22em] text-neutral-500">
+                <p class="font-mono text-[10px] uppercase tracking-[0.22em] text-neutral-700 dark:text-neutral-400">
                     00 // Closing Statement
                 </p>
                 <h2 class="text-4xl sm:text-6xl lg:text-[4.75rem] font-bold tracking-[-0.04em] text-neutral-950 dark:text-white leading-[0.95]" data-reveal="line">
@@ -146,7 +146,7 @@ pub fn render_footer_with_copy(copy: &SiteCopy) -> String {
 
             <div class="flex flex-wrap items-center gap-6 md:justify-end">
                 <div class="text-left md:text-right">
-                    <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-neutral-500">Local Time</p>
+                    <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-neutral-700 dark:text-neutral-400">Local Time</p>
                     <p data-footer-clock class="font-mono text-xs font-medium tabular-nums text-neutral-800 dark:text-neutral-200 mt-0.5">
                         ID - --:-- WIB
                     </p>
@@ -178,7 +178,7 @@ pub fn render_footer_with_copy(copy: &SiteCopy) -> String {
 
             <!-- Core Tech Stack -->
             <div data-reveal="up" style="--delay: 80ms" class="lg:col-span-3 space-y-2.5">
-                <p data-copy="footer.systems_heading" class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-500">{systems_heading}</p>
+                <p data-copy="footer.systems_heading" class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-700 dark:text-neutral-400">{systems_heading}</p>
                 <div class="flex flex-col items-start gap-1.5 text-neutral-800 dark:text-neutral-300 font-medium">
                     <a href="/#skills" class="footer-roll-link hover:text-neutral-950 dark:hover:text-white transition-colors no-underline">
                         <span class="footer-roll-mask"><span class="footer-roll-track"><span data-copy="footer.sys_1">{sys_1}</span><span data-copy="footer.sys_1" aria-hidden="true">{sys_1}</span></span></span>
@@ -194,7 +194,7 @@ pub fn render_footer_with_copy(copy: &SiteCopy) -> String {
 
             <!-- Explore Matrix -->
             <div data-reveal="up" style="--delay: 140ms" class="lg:col-span-3 space-y-2.5">
-                <p data-copy="footer.explore_heading" class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-500">{explore_heading}</p>
+                <p data-copy="footer.explore_heading" class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-700 dark:text-neutral-400">{explore_heading}</p>
                 <div class="grid grid-cols-3 gap-x-4 gap-y-2 text-neutral-800 dark:text-neutral-300 font-medium">
                     {explore_links}
                 </div>
@@ -202,7 +202,7 @@ pub fn render_footer_with_copy(copy: &SiteCopy) -> String {
 
             <!-- Get in touch & Copyright -->
             <div data-reveal="up" style="--delay: 200ms" class="lg:col-span-3 lg:text-right space-y-2.5">
-                <p data-copy="footer.touch_heading" class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-500">{touch_heading}</p>
+                <p data-copy="footer.touch_heading" class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-700 dark:text-neutral-400">{touch_heading}</p>
                 <div class="flex flex-col lg:items-end gap-1.5">
                     <a href="mailto:{contact_email}" data-copy-mailto="1" class="text-neutral-950 dark:text-white font-medium hover:underline underline-offset-4 transition-colors no-underline">
                         <span data-copy="contact.email">{contact_email}</span> <span class="opacity-60">&nearr;</span>
@@ -211,7 +211,7 @@ pub fn render_footer_with_copy(copy: &SiteCopy) -> String {
                         {whatsapp_label}
                     </a>
                 </div>
-                <p data-copy="footer.copyright" class="text-[11px] text-neutral-500 dark:text-neutral-500 pt-1">
+                <p data-copy="footer.copyright" class="text-[11px] text-neutral-700 dark:text-neutral-400 pt-1">
                     {copyright}
                 </p>
             </div>
@@ -229,9 +229,9 @@ pub fn render_footer_with_copy(copy: &SiteCopy) -> String {
         <!-- Minimalist Editorial Game HUD Header -->
         <div data-footer-layer="mid" class="relative z-20 w-full px-6 sm:px-10 lg:px-16 pt-4 pb-2.5 flex flex-wrap items-center justify-end gap-3 border-b border-black/10 dark:border-white/10">
             <div class="flex flex-wrap items-center gap-4 text-[11px] font-mono tabular-nums">
-                <span class="text-neutral-500">SCORE <strong data-game-score class="text-neutral-950 dark:text-white font-semibold">0</strong></span>
-                <span class="text-neutral-500">BEST <strong data-game-best class="text-neutral-950 dark:text-white font-semibold">0</strong></span>
-                <span class="text-neutral-500">FIB <strong data-game-combo class="text-neutral-950 dark:text-white font-semibold">F1 - x1</strong></span>
+                <span class="text-neutral-700 dark:text-neutral-400">SCORE <strong data-game-score class="text-neutral-950 dark:text-white font-semibold">0</strong></span>
+                <span class="text-neutral-700 dark:text-neutral-400">BEST <strong data-game-best class="text-neutral-950 dark:text-white font-semibold">0</strong></span>
+                <span class="text-neutral-700 dark:text-neutral-400">FIB <strong data-game-combo class="text-neutral-950 dark:text-white font-semibold">F1 - x1</strong></span>
                 <div class="flex items-center gap-1.5">
                     <button type="button" data-game-sfx onclick="if(window.toggleFooterGameSfx)window.toggleFooterGameSfx();" class="px-2.5 py-1 rounded-full border border-black/15 dark:border-white/15 text-[10px] font-mono hover:bg-neutral-950 hover:text-white dark:hover:bg-white dark:hover:text-neutral-950 transition-colors cursor-pointer">SFX ON</button>
                     <button type="button" data-game-toggle onclick="if(window.toggleFooterGame)window.toggleFooterGame();" class="px-2.5 py-1 rounded-full border border-black/15 dark:border-white/15 text-[10px] font-mono hover:bg-neutral-950 hover:text-white dark:hover:bg-white dark:hover:text-neutral-950 transition-colors cursor-pointer">Pause</button>
