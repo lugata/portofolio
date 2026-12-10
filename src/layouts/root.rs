@@ -26,8 +26,12 @@ const THEME_BOOT_TAG: &str = "<script>document.documentElement.classList.add('js
 static MOTION_STYLE_TAG: LazyLock<String> =
     LazyLock::new(|| format!("<style>{}</style>", motion_styles()));
 
-static MOTION_PUBLIC_SCRIPT_TAG: LazyLock<String> =
-    LazyLock::new(|| format!("<script>{}</script>", motion_public_script()));
+static MOTION_PUBLIC_SCRIPT_TAG: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        r#"<script id="lugata-motion-runtime">{}</script>"#,
+        motion_public_script()
+    )
+});
 
 static SITE_URL: LazyLock<String> = LazyLock::new(|| {
     std::env::var("SITE_URL")
@@ -254,7 +258,6 @@ where
                         {StaticRaw(THEME_BOOT_TAG)}
                         {perf_ok(UnsafeRaw(&theme_style_tag))}
                         {perf_ok(UnsafeRaw(MOTION_STYLE_TAG.as_str()))}
-                        {StaticRaw(manage_script_tag)}
                     </head>
                     <body
                         class={BODY_CLS}
@@ -275,6 +278,7 @@ where
                         {perf_ok(UnsafeRaw(&studio_drawer_html))}
                         {perf_ok(UnsafeRaw(&footer_html))}
                         {perf_ok(UnsafeRaw(MOTION_PUBLIC_SCRIPT_TAG.as_str()))}
+                        {StaticRaw(manage_script_tag)}
                     </body>
                 </html>
             }

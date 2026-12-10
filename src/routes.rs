@@ -29,6 +29,11 @@ pub fn router(state: AppState, base_path: proa::BasePath) -> Result<Router, Fram
             get(static_assets::studio_admin_script),
         )
         .route(
+            "/assets/footer-game.js",
+            get(static_assets::footer_game_script),
+        )
+        .route("/assets/bench.svg", get(static_assets::bench_svg))
+        .route(
             "/api/projects",
             get(endpoints::projects::list).post(endpoints::projects::create),
         )

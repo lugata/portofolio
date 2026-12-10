@@ -12,7 +12,38 @@ pub fn script() -> &'static str {
             const stage = document.querySelector('[data-spring-bench]');
             if (!stage) return;
             const svg = stage.querySelector('svg');
-            if (!svg) return;
+            if (!svg) {
+                const host = stage.querySelector('[data-bench-svg-src]');
+                if (!host || host.dataset.benchLoading === '1') return;
+                host.dataset.benchLoading = '1';
+                const loadSvg = () => {
+                    const src = host.dataset.benchSvgSrc;
+                    if (!src) return;
+                    fetch(src)
+                        .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))
+                        .then((txt) => {
+                            const doc = new DOMParser().parseFromString(txt, 'image/svg+xml');
+                            const svgNode = doc && doc.querySelector('svg');
+                            if (svgNode) {
+                                host.replaceChildren(document.importNode(svgNode, true));
+                                initSpringBench();
+                            }
+                        })
+                        .catch(() => { host.dataset.benchLoading = ''; });
+                };
+                if ('IntersectionObserver' in window) {
+                    const bio = new IntersectionObserver((entries) => {
+                        if (entries.some((e) => e.isIntersecting)) {
+                            bio.disconnect();
+                            loadSvg();
+                        }
+                    }, { rootMargin: '450px 0px' });
+                    bio.observe(stage);
+                } else {
+                    loadSvg();
+                }
+                return;
+            }
 
             const carriage = svg.querySelector('[data-part="carriage"]');
             const coilBack = svg.querySelector('[data-part="coil-back"]');

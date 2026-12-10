@@ -161,7 +161,12 @@ pub fn project_card_component_with_state(
     let motif = domain.motif_svg();
     let delay_ms = (project.id.saturating_sub(1) % 4) * 75;
     let raw_img = image_url.unwrap_or("").trim();
-    let img_src = escape_html(raw_img);
+    let img_src_attr = if raw_img.is_empty() {
+        String::new()
+    } else {
+        // proa-perf-ok: pre-escaped optional project card image src attribute
+        format!(r#" src="{}""#, escape_html(raw_img))
+    };
     let media_wrap_cls = if raw_img.is_empty() {
         "hidden"
     } else {
@@ -226,7 +231,7 @@ pub fn project_card_component_with_state(
                 <div class="relative z-10 rounded-b-2xl rounded-t-xl bg-[#f4f4f1] dark:bg-[#111114] border-t border-black/10 dark:border-white/15 p-5 sm:p-6 min-h-[164px] flex flex-col justify-between transition-colors duration-300">
                     <div>
                         <div data-project-media-wrap="{id}" class="{media_wrap_cls} mb-3.5 rounded-xl overflow-hidden border border-black/10 dark:border-white/10 bg-black/[0.03] dark:bg-white/[0.04] aspect-[16/9]">
-                            <img data-project-img="{id}" src="{img_src}" alt="{title}" loading="lazy" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]">
+                            <img data-project-img="{id}"{img_src_attr} alt="{title}" loading="lazy" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]">
                         </div>
                         <div class="flex items-start justify-between gap-4 mb-2">
                             <h3 class="text-lg font-bold tracking-[-0.02em] text-neutral-950 dark:text-white leading-snug break-words">
@@ -304,7 +309,12 @@ pub fn project_archive_row_with_state(
     let domain_label = domain.label();
     let delay_ms = (project.id.saturating_sub(1) % 5) * 45;
     let raw_img = image_url.unwrap_or("").trim();
-    let img_src = escape_html(raw_img);
+    let img_src_attr = if raw_img.is_empty() {
+        String::new()
+    } else {
+        // proa-perf-ok: pre-escaped optional project row image src attribute
+        format!(r#" src="{}""#, escape_html(raw_img))
+    };
     let thumb_cls = if raw_img.is_empty() {
         "hidden"
     } else {
@@ -332,7 +342,7 @@ pub fn project_archive_row_with_state(
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="min-w-0 flex items-center gap-3.5">
                     <span class="font-mono text-[11px] text-neutral-400 dark:text-neutral-500 shrink-0">{id:02}</span>
-                    <img data-project-img="{id}" src="{img_src}" alt="{title}" loading="lazy" class="{thumb_cls} w-10 h-10 rounded-lg object-cover border border-black/10 dark:border-white/10 shrink-0">
+                    <img data-project-img="{id}"{img_src_attr} alt="{title}" loading="lazy" class="{thumb_cls} w-10 h-10 rounded-lg object-cover border border-black/10 dark:border-white/10 shrink-0">
                     <div class="min-w-0">
                         <div class="flex items-center gap-2.5 flex-wrap">
                             <h3 class="text-base font-bold tracking-[-0.02em] text-neutral-950 dark:text-white leading-snug">{title}</h3>

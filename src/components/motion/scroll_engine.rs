@@ -11,7 +11,24 @@ pub fn script() -> &'static str {
             updateThemeIcons();
             initScrollEngine();
             initSpringBench();
-            if (typeof initMotionStudio === 'function') initMotionStudio();
+            if (typeof initMotionStudio === 'function') {
+                const isManageOrAuthed = Boolean(document.querySelector('[data-manage-page]')) || Boolean((() => {
+                    try { return localStorage.getItem('lugata_sb_session'); } catch (_) { return ''; }
+                })());
+                if (isManageOrAuthed) {
+                    initMotionStudio();
+                } else {
+                    const startStudio = () => {
+                        if (typeof requestIdleCallback === 'function') {
+                            requestIdleCallback(() => initMotionStudio(), { timeout: 1500 });
+                        } else {
+                            setTimeout(() => initMotionStudio(), 250);
+                        }
+                    };
+                    if (document.readyState === 'complete') startStudio();
+                    else window.addEventListener('load', startStudio, { once: true });
+                }
+            }
             if (typeof initAnalyticsTracker === 'function') {
                 const startAnalytics = () => {
                     if (typeof requestIdleCallback === 'function') {
@@ -614,7 +631,34 @@ pub fn script() -> &'static str {
             };
 
             initSmoothScroll();
-            if (typeof initFooterGame === 'function') initFooterGame();
+            const scheduleFooterGame = () => {
+                const canvas = document.getElementById('footer-game-canvas');
+                if (!canvas) return;
+                const loadFooterGame = () => {
+                    if (typeof initFooterGame === 'function') {
+                        initFooterGame();
+                        return;
+                    }
+                    if (window.__footerGameLoading) return;
+                    window.__footerGameLoading = true;
+                    const s = document.createElement('script');
+                    s.src = '/assets/footer-game.js';
+                    s.onload = () => { if (typeof initFooterGame === 'function') initFooterGame(); };
+                    document.head.appendChild(s);
+                };
+                if ('IntersectionObserver' in window) {
+                    const fgio = new IntersectionObserver((entries) => {
+                        if (entries.some((e) => e.isIntersecting)) {
+                            fgio.disconnect();
+                            loadFooterGame();
+                        }
+                    }, { rootMargin: '450px 0px' });
+                    fgio.observe(canvas);
+                } else {
+                    loadFooterGame();
+                }
+            };
+            scheduleFooterGame();
             schedule();
         }
     "###

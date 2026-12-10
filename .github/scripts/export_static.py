@@ -79,6 +79,7 @@ def rewrite_js_paths(js_text: str, bp: str) -> str:
         ("fetch(`/api/", f"fetch(`{bp}/api/"),
         ("'/assets/images/", f"'{bp}/assets/images/"),
         ("'/assets/studio-admin.js'", f"'{bp}/assets/studio-admin.js'"),
+        ("'/assets/footer-game.js'", f"'{bp}/assets/footer-game.js'"),
         ("pathname.startsWith('/projects')", f"pathname.startsWith('{bp}/projects')"),
         ("pathname.startsWith('/manage')", f"pathname.startsWith('{bp}/manage')"),
         ("window.location.href = '/manage';", f"window.location.href = '{bp}/manage/';"),
@@ -87,6 +88,61 @@ def rewrite_js_paths(js_text: str, bp: str) -> str:
     for old, new in js_replacements:
         js_text = js_text.replace(old, new)
     return js_text
+
+
+def extract_motion_runtime(html: str, bp: str, out_dir: Path) -> str:
+    motion_re = re.compile(
+        r'<script\s+id="lugata-motion-runtime">(.*?)</script>',
+        flags=re.DOTALL,
+    )
+    match = motion_re.search(html)
+    if not match:
+        return html
+    motion_path = out_dir / "assets" / "motion-app.js"
+    if not motion_path.exists():
+        js_min = minify_code(match.group(1), "js")
+        write_bytes(motion_path, js_min.encode("utf-8"))
+    script_src = f"{bp}/assets/motion-app.js" if bp else "/assets/motion-app.js"
+    return motion_re.sub(
+        lambda _: f'<script defer src="{script_src}"></script>',
+        html,
+        count=1,
+    )
+
+
+def extract_bench_svg(html: str, bp: str) -> str:
+    bench_url = f"{bp}/assets/bench.svg" if bp else "/assets/bench.svg"
+    svg_re = re.compile(
+        r'<svg\s+xmlns="http://www\.w3\.org/2000/svg"\s+class="iso-svg".*?</svg>',
+        flags=re.DOTALL,
+    )
+    return svg_re.sub(
+        lambda _: f'<div data-bench-svg-src="{bench_url}" class="aspect-[620/370] w-full"></div>',
+        html,
+        count=1,
+    )
+
+
+def minify_html_markup(html: str) -> str:
+    preserved: list[str] = []
+    preserve_re = re.compile(
+        r"<(pre|textarea|script|style)\b[^>]*>.*?</\1>",
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+
+    def stash(m: re.Match[str]) -> str:
+        idx = len(preserved)
+        preserved.append(m.group(0))
+        return f"__LUGATA_PRESERVE_{idx}__"
+
+    work = preserve_re.sub(stash, html)
+    work = re.sub(r"<!--(?!\[if).*?-->", "", work, flags=re.DOTALL)
+    work = re.sub(r">\s+<", "><", work)
+    work = re.sub(r"\s{2,}", " ", work)
+
+    for idx, block in enumerate(preserved):
+        work = work.replace(f"__LUGATA_PRESERVE_{idx}__", block)
+    return work.strip()
 
 
 def normalize_base_path(raw: str) -> str:
@@ -286,25 +342,26 @@ def export_site(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. HTML pages
-    home_html = minify_inline_html_assets(
-        rewrite_html(
-            fetch_bytes(base_url, "/", accept="text/html").decode("utf-8"),
-            bp,
-            supabase_url=supabase_url,
-            supabase_anon_key=supabase_anon_key,
-        )
+    home_html = rewrite_html(
+        fetch_bytes(base_url, "/", accept="text/html").decode("utf-8"),
+        bp,
+        supabase_url=supabase_url,
+        supabase_anon_key=supabase_anon_key,
     )
+    home_html = extract_motion_runtime(home_html, bp, out_dir)
+    home_html = extract_bench_svg(home_html, bp)
+    home_html = minify_html_markup(minify_inline_html_assets(home_html))
     write_bytes(out_dir / "index.html", home_html.encode("utf-8"))
     write_bytes(out_dir / "404.html", home_html.encode("utf-8"))
 
-    projects_html = minify_inline_html_assets(
-        rewrite_html(
-            fetch_bytes(base_url, "/projects", accept="text/html").decode("utf-8"),
-            bp,
-            supabase_url=supabase_url,
-            supabase_anon_key=supabase_anon_key,
-        )
+    projects_html = rewrite_html(
+        fetch_bytes(base_url, "/projects", accept="text/html").decode("utf-8"),
+        bp,
+        supabase_url=supabase_url,
+        supabase_anon_key=supabase_anon_key,
     )
+    projects_html = extract_motion_runtime(projects_html, bp, out_dir)
+    projects_html = minify_html_markup(minify_inline_html_assets(projects_html))
     write_bytes(out_dir / "projects" / "index.html", projects_html.encode("utf-8"))
 
     # Export /manage login gate + embedded <template id="static-manage-studio-tpl">
@@ -314,6 +371,7 @@ def export_site(
         supabase_url=supabase_url,
         supabase_anon_key=supabase_anon_key,
     )
+    manage_gate_html = extract_motion_runtime(manage_gate_html, bp, out_dir)
     session_cookie = login_local_root(base_url)
     authed_manage_html = fetch_bytes(
         base_url,
@@ -328,16 +386,18 @@ def export_site(
         supabase_anon_key=supabase_anon_key,
         inject_head=False,
     )
-    manage_page = minify_inline_html_assets(
-        manage_gate_html.replace(
-            "</body>",
-            f'<template id="static-manage-studio-tpl">{manage_inner}</template></body>',
-            1,
+    manage_page = minify_html_markup(
+        minify_inline_html_assets(
+            manage_gate_html.replace(
+                "</body>",
+                f'<template id="static-manage-studio-tpl">{manage_inner}</template></body>',
+                1,
+            )
         )
     )
     write_bytes(out_dir / "manage" / "index.html", manage_page.encode("utf-8"))
 
-    # 2. Markdown, robots, responsive portrait assets, and studio admin runtime
+    # 2. Markdown, robots, responsive portrait assets, bench SVG, and lazy JS runtimes
     index_md = fetch_bytes(base_url, "/index.md", accept="text/markdown")
     write_bytes(out_dir / "index.md", index_md)
     write_bytes(out_dir / "portfolio.md", index_md)
@@ -353,9 +413,11 @@ def export_site(
             out_dir / "assets" / "images" / portrait_file,
             fetch_bytes(base_url, f"/assets/images/{portrait_file}"),
         )
-    admin_js_raw = fetch_bytes(base_url, "/assets/studio-admin.js").decode("utf-8")
-    admin_js_out = minify_code(rewrite_js_paths(admin_js_raw, bp), "js")
-    write_bytes(out_dir / "assets" / "studio-admin.js", admin_js_out.encode("utf-8"))
+    write_bytes(out_dir / "assets" / "bench.svg", fetch_bytes(base_url, "/assets/bench.svg"))
+    for js_asset in ("studio-admin.js", "footer-game.js"):
+        raw_js = fetch_bytes(base_url, f"/assets/{js_asset}").decode("utf-8")
+        out_js = minify_code(rewrite_js_paths(raw_js, bp), "js")
+        write_bytes(out_dir / "assets" / js_asset, out_js.encode("utf-8"))
 
     # 3. Static JSON endpoints
     projects_raw = fetch_bytes(base_url, "/api/projects", accept="application/json")

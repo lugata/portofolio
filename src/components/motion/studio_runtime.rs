@@ -230,7 +230,8 @@ pub fn public_script() -> &'static str {
         function applyProjectImageDom(id, rawUrl) {
             const url = (rawUrl || '').trim();
             document.querySelectorAll(`[data-project-img="${id}"]`).forEach((img) => {
-                img.src = url;
+                if (url) img.src = url;
+                else img.removeAttribute('src');
                 img.classList.toggle('hidden', !url);
                 img.classList.toggle('block', Boolean(url));
             });

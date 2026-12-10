@@ -4,6 +4,7 @@
     const SB_KEY = String(cfg.anonKey || '').trim();
     const BASE_PATH = String(cfg.basePath || '').trim().replace(/\/+$/, '');
     const STORAGE_KEY = 'lugata_sb_session';
+    const PUB_CACHE_KEY = 'lugata_sb_pub_v1';
     const BUCKET = 'portfolio-media';
     const nativeFetch = window.fetch.bind(window);
     const nativeBeacon = navigator.sendBeacon ? navigator.sendBeacon.bind(navigator) : null;
@@ -32,6 +33,22 @@
         try {
             if (!sess) localStorage.removeItem(STORAGE_KEY);
             else localStorage.setItem(STORAGE_KEY, JSON.stringify(sess));
+        } catch (_) {}
+    }
+
+    function readPubCache() {
+        try {
+            const raw = localStorage.getItem(PUB_CACHE_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function writePubCache(patch) {
+        try {
+            const cur = readPubCache() || {};
+            localStorage.setItem(PUB_CACHE_KEY, JSON.stringify(Object.assign(cur, patch, { ts: Date.now() })));
         } catch (_) {}
     }
 
@@ -1290,12 +1307,37 @@
             adaptManageLoginForm();
         }
 
-        // Hydrate live GA4 tag and edited/deleted/created project rows (deduplicated singleton promises)
-        loadStateSnapshot().then((snap) => {
-            injectGaTagIfMissing(snap.texts?.['analytics.ga_measurement_id']);
-        }).catch(() => {});
+        const runLiveHydration = () => {
+            loadStateSnapshot().then((snap) => {
+                injectGaTagIfMissing(snap.texts?.['analytics.ga_measurement_id']);
+                writePubCache({ snapshot: snap });
+            }).catch(() => {});
 
-        loadLiveProjects().then(syncProjectsDom).catch(() => {});
+            loadLiveProjects().then((list) => {
+                syncProjectsDom(list);
+                writePubCache({ projects: list });
+            }).catch(() => {});
+        };
+
+        if (manageHost || maybeAuthed) {
+            runLiveHydration();
+            return;
+        }
+
+        // Instant 0ms stale-while-revalidate for repeat visitors, deferring live Supabase I/O until after load
+        const cached = readPubCache();
+        if (cached && Array.isArray(cached.projects) && cached.projects.length) {
+            syncProjectsDom(cached.projects);
+        }
+        const schedulePublicSync = () => {
+            if (typeof requestIdleCallback === 'function') {
+                requestIdleCallback(runLiveHydration, { timeout: 1500 });
+            } else {
+                setTimeout(runLiveHydration, 250);
+            }
+        };
+        if (document.readyState === 'complete') schedulePublicSync();
+        else window.addEventListener('load', schedulePublicSync, { once: true });
     }
 
     if (document.readyState === 'loading') {

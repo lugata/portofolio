@@ -94,7 +94,10 @@ jobs:
             dist/static/styles.css \
             dist/static/supabase-bridge.js \
             dist/static/wasm/lugata_llm_bg.wasm \
+            dist/assets/motion-app.js \
+            dist/assets/footer-game.js \
             dist/assets/studio-admin.js \
+            dist/assets/bench.svg \
             dist/assets/images/portrait.png \
             dist/assets/images/portrait-480.webp \
             dist/assets/images/portrait-960.webp \
@@ -108,6 +111,8 @@ jobs:
             fi
           done
           node --check dist/static/supabase-bridge.js
+          node --check dist/assets/motion-app.js
+          node --check dist/assets/footer-game.js
           node --check dist/assets/studio-admin.js
 
       - name: Upload Pages artifact

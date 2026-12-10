@@ -255,6 +255,11 @@ pub fn css() -> &'static str {
 
         html.js-smooth-scroll { scroll-behavior: auto !important; }
 
+        #motion, #projects, #skills, #experience, #credentials, #contact {
+            content-visibility: auto;
+            contain-intrinsic-size: auto 760px;
+        }
+
         @media (prefers-reduced-motion: reduce) {
             html { scroll-behavior: auto !important; }
         }
