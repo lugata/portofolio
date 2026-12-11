@@ -86,6 +86,7 @@ def rewrite_js_paths(js_text: str, bp: str) -> str:
         ("fetch('/api/", f"fetch('{bp}/api/"),
         ("fetch(`/api/", f"fetch(`{bp}/api/"),
         ("'/assets/images/", f"'{bp}/assets/images/"),
+        ("'/static/", f"'{bp}/static/"),
         ("'/assets/studio-admin.js'", f"'{bp}/assets/studio-admin.js'"),
         ("'/assets/footer-game.js'", f"'{bp}/assets/footer-game.js'"),
         ("pathname.startsWith('/projects')", f"pathname.startsWith('{bp}/projects')"),

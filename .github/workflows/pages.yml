@@ -46,6 +46,10 @@ jobs:
 
       - name: Export static site
         env:
+          CONFIGURE_PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          CONFIGURE_PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
+          REPO_NAME: ${{ github.event.repository.name }}
+          REPO_OWNER: ${{ github.repository_owner }}
           PAGES_BASE_PATH: ${{ vars.PAGES_BASE_PATH }}
           SITE_URL: ${{ vars.SITE_URL }}
           GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
@@ -54,14 +58,28 @@ jobs:
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
-          RAW_BASE_PATH="${PAGES_BASE_PATH:-/}"
+          if [ -n "${CONFIGURE_PAGES_BASE_URL:-}" ]; then
+            RAW_BASE_PATH="${CONFIGURE_PAGES_BASE_PATH:-/}"
+          elif [ -n "${PAGES_BASE_PATH:-}" ]; then
+            RAW_BASE_PATH="$PAGES_BASE_PATH"
+          elif [ "${REPO_NAME,,}" = "${REPO_OWNER,,}.github.io" ]; then
+            RAW_BASE_PATH="/"
+          else
+            RAW_BASE_PATH="/${REPO_NAME}"
+          fi
           BASE_PATH="${RAW_BASE_PATH%/}"
           if [ -z "$BASE_PATH" ] || [ "$BASE_PATH" = "/" ]; then
             BASE_PATH=""
           elif [[ "$BASE_PATH" != /* ]]; then
             BASE_PATH="/$BASE_PATH"
           fi
-          RESOLVED_SITE_URL="${SITE_URL:-https://lugata.github.io${BASE_PATH}}"
+          if [ -n "${CONFIGURE_PAGES_BASE_URL:-}" ]; then
+            RESOLVED_SITE_URL="${CONFIGURE_PAGES_BASE_URL%/}"
+          else
+            RESOLVED_SITE_URL="${SITE_URL:-https://${REPO_OWNER:-lugata}.github.io${BASE_PATH}}"
+            RESOLVED_SITE_URL="${RESOLVED_SITE_URL%/}"
+          fi
+          echo "Resolved GitHub Pages target: SITE_URL=${RESOLVED_SITE_URL} BASE_PATH=${BASE_PATH:-/}"
 
           PROA_HOST=127.0.0.1 \
           PORT=3000 \
@@ -131,6 +149,10 @@ jobs:
               exit 1
             fi
           done
+          grep -q "src=\"${BASE_PATH}/assets/motion-app.js\"" dist/index.html
+          grep -q "src=\"${BASE_PATH}/static/supabase-bridge.js\"" dist/index.html
+          grep -q "href=\"${BASE_PATH}/static/manifest.webmanifest\"" dist/index.html
+          grep -q "href=\"${BASE_PATH}/static/favicon.svg\"" dist/index.html
           node --check dist/static/supabase-bridge.js
           node --check dist/assets/motion-app.js
           node --check dist/assets/footer-game.js

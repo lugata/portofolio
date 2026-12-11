@@ -288,10 +288,17 @@ pub fn public_script() -> &'static str {
         function applyPortraitDom(profile) {
             if (!profile) return;
             const filter = profile.avatar_filter || 'editorial-mono';
-            const frontUrl = profile.avatar_url || '/assets/images/portrait.png';
-            const backUrl = profile.avatar_back_url || '';
+            const sbBasePath = String((window.__LUGATA_SUPABASE__ && window.__LUGATA_SUPABASE__.basePath) || '').trim().replace(/\/+$/, '');
+            const normalizeLocalAsset = (u) => {
+                if (!u || /^https?:\/\//i.test(u) || u.startsWith('data:')) return u;
+                const clean = u.replace(/^\/portofolio(?=\/)/, '');
+                if (sbBasePath && clean.startsWith(sbBasePath + '/')) return clean;
+                return sbBasePath && clean.startsWith('/') ? sbBasePath + clean : clean;
+            };
+            const frontUrl = normalizeLocalAsset(profile.avatar_url || '/assets/images/portrait.png');
+            const backUrl = normalizeLocalAsset(profile.avatar_back_url || '');
             const isSvg = filter === 'vector-svg';
-            const isDefaultFront = !frontUrl || frontUrl.split('?')[0].endsWith('/assets/images/portrait.png');
+            const isDefaultFront = !frontUrl || /\/assets\/images\/portrait\.png(\?.*)?$/.test(frontUrl);
 
             const heroPic = document.getElementById('hero-portrait-picture');
             const heroImg = document.getElementById('hero-portrait-img');
