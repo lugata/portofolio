@@ -3,6 +3,7 @@ use axum::{extract::State, http::StatusCode, response::Response};
 use crate::{
     app::AppState,
     endpoints::auth::json_response,
+    layouts::seo::{GOOGLE_DEV_PROFILE_URL, PRESS_GOOGLE_BLOG_URL, PRESS_RADAR_BROMO_URL},
     models::{escape_json, project_links},
 };
 
@@ -49,7 +50,7 @@ pub async fn context(State(state): State<AppState>) -> Response {
             copy.get("hero.eyebrow")
         ),
         &format!(
-            "Peran (Role): {} — {full_name} ({display_name}). Fokus: {} ({}). Kampus: {}. Bio: {}. Kutipan: \"{}\".",
+            "Peran (Role): {} - {full_name} ({display_name}), Pasuruan, Jawa Timur, Indonesia. Fokus: {} ({}). Kampus: {}. Bio: {}. Kutipan: \"{}\".",
             copy.get("hero.eyebrow"),
             copy.get("hero.core_line"),
             copy.get("hero.period"),
@@ -64,7 +65,7 @@ pub async fn context(State(state): State<AppState>) -> Response {
         &mut rows,
         "portrait",
         "Foto Profil & Potret Resmi Dauw Bastha Fiastat Lugata (Hero & About)",
-        "Foto profil resmi Dauw Bastha Fiastat Lugata (portrait) ditampilkan pada kartu potret interaktif di bagian atas halaman (Hero & About, /#about) dan disajikan dari /assets/images/portrait.png (dapat diganti lewat /manage).",
+        "Foto profil resmi Dauw Bastha Fiastat Lugata (portrait) ditampilkan pada kartu potret interaktif di bagian atas halaman (Hero & About, /#about) dan disajikan dari /assets/images/portrait.png.",
         "/#about",
     );
 
@@ -125,12 +126,22 @@ pub async fn context(State(state): State<AppState>) -> Response {
         "thesis",
         "Skripsi / Tugas Akhir ITB Yadika Pasuruan - Bening App (Juara Android 2024)",
         &format!(
-            "Skripsi / Tugas Akhir di {}: Bening App (Flutter, Firebase, Python GAN Face Upscaling) — {bening_desc}. Meraih penghargaan {} ({}).",
+            "Skripsi / Tugas Akhir di {}: Bening App (Flutter, Firebase, Python GAN Face Upscaling) - {bening_desc}. Meraih penghargaan {} ({}).",
             copy.get("hero.campus"),
             copy.get("cred.c2_title"),
             copy.get("cred.c2_issuer"),
         ),
         "/#credentials",
+    );
+
+    push_row(
+        &mut rows,
+        "press",
+        "Liputan Media & Wisudawan Terbaik ITB Yadika Pasuruan (Radar Bromo & Google Blog)",
+        &format!(
+            "Dauw Bastha Fiastat Lugata tercatat sebagai Wisudawan Terbaik ITB Yadika Pasuruan di Radar Bromo ({PRESS_RADAR_BROMO_URL}) dan tampil di Google Indonesia Blog untuk Google Play Academy Study Jams ({PRESS_GOOGLE_BLOG_URL})."
+        ),
+        PRESS_RADAR_BROMO_URL,
     );
 
     let quote_url = copy.safe_https_url("cred.c1_url").unwrap_or_default();
@@ -139,7 +150,7 @@ pub async fn context(State(state): State<AppState>) -> Response {
         "quote",
         copy.get("cred.quote_source"),
         &format!(
-            "Kutipan resmi {}: \"{}\" — {}.",
+            "Kutipan resmi {}: \"{}\" - {}. Sumber artikel: {PRESS_GOOGLE_BLOG_URL}",
             copy.get("cred.quote_source"),
             copy.get("cred.quote_text"),
             copy.get("cred.quote_author"),
@@ -204,7 +215,7 @@ pub async fn context(State(state): State<AppState>) -> Response {
     for project in &projects {
         let stack = project.tech_stack.join(", ");
         let links = project_links(&project.title);
-        let fallback_url = format!("/projects/{}", project.id);
+        let fallback_url = format!("/projects#project-{}", project.id);
         let (body, url) = if links.is_empty() {
             (
                 format!("{} [{stack}]: {}", project.title, project.description),
@@ -244,6 +255,7 @@ pub async fn context(State(state): State<AppState>) -> Response {
             contact_links.push(format!("{label}: {url}"));
         }
     }
+    contact_links.push(format!("Google Developers: {GOOGLE_DEV_PROFILE_URL}"));
     push_row(
         &mut rows,
         "contact",

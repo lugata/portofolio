@@ -4,6 +4,9 @@
 
 use std::sync::LazyLock;
 
+use crate::layouts::seo::{
+    DEFAULT_GITHUB_URL, DEFAULT_LINKEDIN_URL, DEFAULT_SCHOLAR_URL, GOOGLE_DEV_PROFILE_URL,
+};
 use crate::models::{escape_html, SiteCopy};
 
 static NAVBAR_HTML: LazyLock<String> =
@@ -46,7 +49,6 @@ pub fn render_navbar_with_copy(copy: &SiteCopy) -> String {
             copy.esc("nav.catalog"),
             "catalog",
         ),
-        ("/manage", "nav.manage", copy.esc("nav.manage"), "manage"),
     ];
 
     let links: String = nav_items
@@ -173,7 +175,7 @@ pub fn render_navbar_with_copy(copy: &SiteCopy) -> String {
     <nav aria-label="Primary navigation" class="nav-pill min-w-0 w-[min(calc(100vw-1.5rem),304px)] sm:w-auto sm:min-w-[304px] h-10 pl-3.5 sm:pl-4 pr-1.5 rounded-full backdrop-blur-2xl bg-white/88 text-neutral-950 border border-black/[0.11] shadow-[0_8px_28px_-8px_rgba(0,0,0,0.12)] dark:bg-[#101013]/88 dark:text-white dark:border-white/[0.13] dark:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.75)] flex items-center justify-between gap-3 sm:gap-8">
             <!-- 1. Logo: lugata. -->
             <a href="/" class="font-sans font-bold text-[14px] tracking-[-0.03em] text-neutral-950 dark:text-white hover:opacity-70 transition-opacity no-underline">
-                <span data-copy="brand.app_title">{app_title}</span><span class="opacity-55">.</span>
+                <span data-copy="brand.app_title">{app_title}</span><span aria-hidden="true" class="opacity-75">.</span>
             </a>
 
             <!-- 2. Dark/Light Mode Toggle & 3. Titik 3 Menu Button -->
@@ -259,13 +261,19 @@ pub fn render_navbar_with_copy(copy: &SiteCopy) -> String {
         <div class="sm:col-span-4 space-y-4 order-2 sm:order-1">
             <p data-copy="nav.social_heading" class="text-[11px] font-mono uppercase tracking-[0.16em] text-neutral-400 dark:text-neutral-500">{social_heading}</p>
             <div class="flex sm:flex-col flex-wrap gap-x-5 gap-y-2.5 text-[15px] font-medium">
-                <a href="{github_url}" target="_blank" rel="noopener noreferrer" style="--stagger:0" class="cuberto-link drawer-stagger text-neutral-700 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white transition-colors">
+                <a href="{github_url}" target="_blank" rel="noopener noreferrer" aria-label="GitHub profile" style="--stagger:0" class="cuberto-link drawer-stagger text-neutral-700 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white transition-colors">
                     <span class="cuberto-link-mask"><span class="cuberto-link-track" data-copy-dual="nav.github"><span>{nav_github}</span><span aria-hidden="true">{nav_github}</span></span></span>
                 </a>
-                <a href="{linkedin_url}" target="_blank" rel="noopener noreferrer" style="--stagger:1" class="cuberto-link drawer-stagger text-neutral-700 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white transition-colors">
+                <a href="{linkedin_url}" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn profile" style="--stagger:1" class="cuberto-link drawer-stagger text-neutral-700 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white transition-colors">
                     <span class="cuberto-link-mask"><span class="cuberto-link-track" data-copy-dual="nav.linkedin"><span>{nav_linkedin}</span><span aria-hidden="true">{nav_linkedin}</span></span></span>
                 </a>
-                <a href="/api/projects" style="--stagger:2" class="cuberto-link drawer-stagger font-mono text-[13px] text-neutral-600 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white transition-colors">
+                <a href="{scholar_url}" target="_blank" rel="noopener noreferrer" aria-label="Google Scholar profile" style="--stagger:2" class="cuberto-link drawer-stagger text-neutral-700 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white transition-colors">
+                    <span class="cuberto-link-mask"><span class="cuberto-link-track"><span>Scholar</span><span aria-hidden="true">Scholar</span></span></span>
+                </a>
+                <a href="{GOOGLE_DEV_PROFILE_URL}" target="_blank" rel="noopener noreferrer" aria-label="Google Developers profile" style="--stagger:3" class="cuberto-link drawer-stagger text-neutral-700 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white transition-colors">
+                    <span class="cuberto-link-mask"><span class="cuberto-link-track"><span>Google Dev</span><span aria-hidden="true">Google Dev</span></span></span>
+                </a>
+                <a href="/api/projects" rel="nofollow" style="--stagger:4" class="cuberto-link drawer-stagger font-mono text-[13px] text-neutral-600 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white transition-colors">
                     <span class="cuberto-link-mask"><span class="cuberto-link-track" data-copy-api-dual="nav.api"><span>{nav_api} / JSON</span><span aria-hidden="true">{nav_api} / JSON</span></span></span>
                 </a>
             </div>
@@ -298,12 +306,17 @@ pub fn render_navbar_with_copy(copy: &SiteCopy) -> String {
         github_url = escape_html(
             &copy
                 .safe_https_url("social.github_url")
-                .unwrap_or_else(|| "https://github.com/lugata".to_string()),
+                .unwrap_or_else(|| DEFAULT_GITHUB_URL.to_string()),
         ),
         linkedin_url = escape_html(
             &copy
                 .safe_https_url("social.linkedin_url")
-                .unwrap_or_else(|| "https://www.linkedin.com".to_string()),
+                .unwrap_or_else(|| DEFAULT_LINKEDIN_URL.to_string()),
+        ),
+        scholar_url = escape_html(
+            &copy
+                .safe_https_url("social.scholar_url")
+                .unwrap_or_else(|| DEFAULT_SCHOLAR_URL.to_string()),
         ),
         nav_api = copy.esc("nav.api"),
         links = links,

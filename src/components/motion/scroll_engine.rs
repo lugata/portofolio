@@ -51,9 +51,9 @@ pub fn script() -> &'static str {
             const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
             const easeInOut = (t) => animatoState.ease(window.__lugataMotionConfig?.easing || 'cubic_in_out', t);
 
-            // 1. IntersectionObserver for [data-reveal]
+            // 1. IntersectionObserver for [data-reveal] (tall crawler viewports > 1500px reveal immediately)
             const revealEls = [...document.querySelectorAll('[data-reveal]')];
-            if (!('IntersectionObserver' in window)) {
+            if (!('IntersectionObserver' in window) || window.innerHeight > 1500) {
                 revealEls.forEach(el => el.classList.add('is-in'));
             } else {
                 const io = new IntersectionObserver((entries) => {
@@ -63,7 +63,7 @@ pub fn script() -> &'static str {
                             io.unobserve(entry.target);
                         }
                     }
-                }, { rootMargin: '0px 0px -6% 0px', threshold: 0.05 });
+                }, { rootMargin: '0px', threshold: 0.01 });
                 revealEls.forEach(el => io.observe(el));
             }
 
@@ -238,7 +238,7 @@ pub fn script() -> &'static str {
                 });
             }
 
-            const sectionIds = ['about', 'motion', 'projects', 'skills', 'experience', 'contact'];
+            const sectionIds = ['about', 'motion', 'projects', 'skills', 'experience', 'credentials', 'contact'];
             const sectionEls = sectionIds
                 .map((id) => [id, document.getElementById(id)])
                 .filter(([, el]) => el);
@@ -262,7 +262,8 @@ pub fn script() -> &'static str {
                 const viewH = window.innerHeight;
                 const docHeight = document.documentElement.scrollHeight - viewH;
                 const isDesktop = viewW >= 768;
-                const isPinnedHero = viewH >= 520;
+                const isPinnedHero = viewH >= 520 && viewH <= 1500;
+                const usePinnedHero = isPinnedHero && (isDesktop || viewH > 700);
                 const pathname = window.location.pathname;
 
                 let currentSec = 'home';
@@ -279,10 +280,10 @@ pub fn script() -> &'static str {
                     }
                 }
 
-                const heroRect = heroStage && heroPortrait && isPinnedHero
+                const heroRect = heroStage && heroPortrait && usePinnedHero
                     ? heroStage.getBoundingClientRect()
                     : null;
-                const portraitRect = heroStage && heroPortrait && !isPinnedHero
+                const portraitRect = heroStage && heroPortrait && !usePinnedHero && viewH <= 1500
                     ? (heroPortrait.parentElement || heroPortrait).getBoundingClientRect()
                     : null;
                 const connTops = connectorPairs.map(([conn]) => conn.getBoundingClientRect().top);
@@ -308,7 +309,7 @@ pub fn script() -> &'static str {
                 });
 
                 if (heroStage && heroPortrait) {
-                    if (isPinnedHero && heroRect) {
+                    if (usePinnedHero && heroRect) {
                         const travel = Math.max(1, heroRect.height - viewH);
                         const p = clamp(-heroRect.top / travel, 0, 1);
 
@@ -354,13 +355,15 @@ pub fn script() -> &'static str {
                                 : `translate3d(0, ${(20 * (1 - eIn)).toFixed(1)}px, 0)`;
                             heroAboutRight.style.pointerEvents = pIn > 0.4 ? 'auto' : 'none';
                         }
-                    } else if (portraitRect) {
+                    } else if (portraitRect && scrollY > 0) {
                         clearHeroStyles();
                         const vpH = Math.max(1, viewH);
-                        const cp = clamp((vpH * 0.72 - portraitRect.top) / Math.max(1, vpH * 0.75 + portraitRect.height * 0.4), 0, 1);
+                        const cp = clamp(scrollY / Math.max(1, vpH * 0.75 + portraitRect.height * 0.4), 0, 1);
                         const flipDeg = Number(window.__lugataMotionConfig?.hero_flip_deg ?? 360);
                         const rotY = easeInOut(cp) * flipDeg;
                         heroPortrait.style.transform = `rotateY(${rotY.toFixed(1)}deg)`;
+                    } else {
+                        clearHeroStyles();
                     }
                 }
 

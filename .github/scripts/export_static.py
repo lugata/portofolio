@@ -62,7 +62,15 @@ def minify_inline_html_assets(html: str) -> str:
 
     def min_script(m: re.Match[str]) -> str:
         open_tag, body, close_tag = m.group(1), m.group(2), m.group(3)
-        if not body.strip() or re.search(r"\bsrc\s*=", open_tag, flags=re.IGNORECASE):
+        if (
+            not body.strip()
+            or re.search(r"\bsrc\s*=", open_tag, flags=re.IGNORECASE)
+            or re.search(
+                r'\btype\s*=\s*["\']application/ld\+json["\']',
+                open_tag,
+                flags=re.IGNORECASE,
+            )
+        ):
             return m.group(0)
         return f"{open_tag}{minify_code(body, 'js')}{close_tag}"
 
@@ -121,6 +129,19 @@ def extract_bench_svg(html: str, bp: str) -> str:
         html,
         count=1,
     )
+
+
+def inline_main_stylesheet(html: str, bp: str, public_dir: Path) -> str:
+    css_file = public_dir / "styles.css"
+    if not css_file.exists():
+        return html
+    css_text = css_file.read_text(encoding="utf-8").strip().replace("</style", "<\\/style")
+    href = f"{bp}/static/styles.css" if bp else "/static/styles.css"
+    link_re = re.compile(
+        rf'<link\s+rel="stylesheet"\s+href="{re.escape(href)}"\s*/?>',
+        flags=re.IGNORECASE,
+    )
+    return link_re.sub(lambda _: f'<style id="tw-styles">{css_text}</style>', html, count=1)
 
 
 def minify_html_markup(html: str) -> str:
@@ -240,6 +261,9 @@ def rewrite_html(
         else:
             html = html.replace("</head>", bridge_tags + "\n</head>", 1)
 
+    # Normalize static directory routes to trailing slashes (eliminates GitHub Pages 301 hops)
+    html = re.sub(r'href="/projects(?=[#?"])', 'href="/projects/', html)
+
     if not bp:
         return html
 
@@ -300,16 +324,70 @@ def rewrite_json_bytes(raw: bytes, bp: str) -> bytes:
     return json.dumps(rewrite_json_paths(data, bp), ensure_ascii=False).encode("utf-8")
 
 
+def render_static_404(bp: str) -> str:
+    home_href = f"{bp}/" if bp else "/"
+    projects_href = f"{bp}/projects/" if bp else "/projects/"
+    favicon_href = f"{bp}/static/favicon.svg" if bp else "/static/favicon.svg"
+    return (
+        "<!DOCTYPE html>"
+        '<html lang="en" class="dark">'
+        "<head>"
+        '<meta charset="UTF-8" />'
+        '<meta name="viewport" content="width=device-width, initial-scale=1.0" />'
+        '<meta name="robots" content="noindex, follow" />'
+        "<title>Page Not Found | Dauw Bastha Fiastat Lugata (Lugata)</title>"
+        f'<link rel="icon" type="image/svg+xml" href="{favicon_href}" />'
+        "<script>try{if(localStorage.theme==='light'){document.documentElement.classList.remove('dark');}}catch(_){}</script>"
+        "<style>"
+        "*{box-sizing:border-box;margin:0;padding:0}"
+        "body{min-height:100vh;display:grid;place-items:center;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f7f7f5;color:#0a0a0c}"
+        "html.dark body{background:#08080a;color:#f5f5f7}"
+        "main{max-width:460px;width:100%;padding:32px;border-radius:20px;background:#fff;border:1px solid rgba(10,10,12,.12)}"
+        "html.dark main{background:#111114;border-color:rgba(245,245,247,.14)}"
+        ".code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#525252;margin-bottom:10px}"
+        "html.dark .code{color:#a3a3a3}"
+        "h1{font-size:32px;line-height:1.1;letter-spacing:-.03em;margin-bottom:12px}"
+        "p{font-size:14px;line-height:1.6;color:#525252;margin-bottom:24px}"
+        "html.dark p{color:#b3b3b8}"
+        ".actions{display:flex;flex-wrap:wrap;gap:10px}"
+        "a{display:inline-flex;align-items:center;gap:6px;padding:10px 18px;border-radius:999px;font-size:13px;font-weight:600;text-decoration:none}"
+        ".primary{background:#0a0a0c;color:#fff}"
+        "html.dark .primary{background:#fff;color:#0a0a0c}"
+        ".secondary{border:1px solid rgba(10,10,12,.18);color:inherit}"
+        "html.dark .secondary{border-color:rgba(245,245,247,.2)}"
+        "a:focus-visible{outline:2px solid currentColor;outline-offset:2px}"
+        "</style>"
+        "</head>"
+        "<body>"
+        "<main>"
+        '<p class="code">404 // NOT FOUND</p>'
+        "<h1>Page not found.</h1>"
+        "<p>The page you requested does not exist on Dauw Bastha Fiastat Lugata's portfolio. Return to the homepage or browse the projects archive.</p>"
+        '<div class="actions">'
+        f'<a class="primary" href="{home_href}">Back to Home</a>'
+        f'<a class="secondary" href="{projects_href}">All Projects</a>'
+        "</div>"
+        "</main>"
+        "</body>"
+        "</html>"
+    )
+
+
 def rewrite_ask_context(raw: bytes, bp: str) -> bytes:
     data = json.loads(raw.decode("utf-8"))
-    if bp and isinstance(data.get("passages_tsv"), str):
+    if isinstance(data.get("passages_tsv"), str):
         rewritten_rows = []
         for line in data["passages_tsv"].splitlines():
             parts = line.split("\t")
             if len(parts) == 4:
                 url = parts[3]
-                if url.startswith("/") and not url.startswith("//") and not url.startswith(bp + "/"):
-                    parts[3] = bp + url
+                if url == "/projects":
+                    url = "/projects/"
+                elif url.startswith("/projects#"):
+                    url = "/projects/#" + url[len("/projects#"):]
+                if bp and url.startswith("/") and not url.startswith("//") and not url.startswith(bp + "/"):
+                    url = bp + url
+                parts[3] = url
                 rewritten_rows.append("\t".join(parts))
             else:
                 rewritten_rows.append(line)
@@ -335,8 +413,14 @@ def export_site(
     public_dir: Path,
     supabase_url: str = "",
     supabase_anon_key: str = "",
+    site_url: str = "",
 ) -> None:
     bp = normalize_base_path(base_path)
+    resolved_site_url = (
+        site_url.strip().rstrip("/")
+        or os.environ.get("SITE_URL", "").strip().rstrip("/")
+        or (f"https://lugata.github.io{bp}" if bp else "https://lugata.github.io")
+    )
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -350,9 +434,11 @@ def export_site(
     )
     home_html = extract_motion_runtime(home_html, bp, out_dir)
     home_html = extract_bench_svg(home_html, bp)
-    home_html = minify_html_markup(minify_inline_html_assets(home_html))
+    home_html = minify_inline_html_assets(home_html)
+    home_html = inline_main_stylesheet(home_html, bp, public_dir)
+    home_html = minify_html_markup(home_html)
     write_bytes(out_dir / "index.html", home_html.encode("utf-8"))
-    write_bytes(out_dir / "404.html", home_html.encode("utf-8"))
+    write_bytes(out_dir / "404.html", render_static_404(bp).encode("utf-8"))
 
     projects_html = rewrite_html(
         fetch_bytes(base_url, "/projects", accept="text/html").decode("utf-8"),
@@ -361,7 +447,9 @@ def export_site(
         supabase_anon_key=supabase_anon_key,
     )
     projects_html = extract_motion_runtime(projects_html, bp, out_dir)
-    projects_html = minify_html_markup(minify_inline_html_assets(projects_html))
+    projects_html = minify_inline_html_assets(projects_html)
+    projects_html = inline_main_stylesheet(projects_html, bp, public_dir)
+    projects_html = minify_html_markup(projects_html)
     write_bytes(out_dir / "projects" / "index.html", projects_html.encode("utf-8"))
 
     # Export /manage login gate + embedded <template id="static-manage-studio-tpl">
@@ -386,28 +474,41 @@ def export_site(
         supabase_anon_key=supabase_anon_key,
         inject_head=False,
     )
-    manage_page = minify_html_markup(
-        minify_inline_html_assets(
-            manage_gate_html.replace(
-                "</body>",
-                f'<template id="static-manage-studio-tpl">{manage_inner}</template></body>',
-                1,
-            )
+    manage_page = minify_inline_html_assets(
+        manage_gate_html.replace(
+            "</body>",
+            f'<template id="static-manage-studio-tpl">{manage_inner}</template></body>',
+            1,
         )
     )
+    manage_page = inline_main_stylesheet(manage_page, bp, public_dir)
+    manage_page = minify_html_markup(manage_page)
     write_bytes(out_dir / "manage" / "index.html", manage_page.encode("utf-8"))
 
-    # 2. Markdown, robots, responsive portrait assets, bench SVG, and lazy JS runtimes
+    # 2. Markdown, AI llms.txt, XML sitemap, robots.txt, portrait assets, bench SVG, and lazy JS
     index_md = fetch_bytes(base_url, "/index.md", accept="text/markdown")
     write_bytes(out_dir / "index.md", index_md)
     write_bytes(out_dir / "portfolio.md", index_md)
-    write_bytes(out_dir / "robots.txt", fetch_bytes(base_url, "/robots.txt"))
+    write_bytes(out_dir / "llms.txt", fetch_bytes(base_url, "/llms.txt", accept="text/plain"))
+    write_bytes(
+        out_dir / "llms-full.txt",
+        fetch_bytes(base_url, "/llms-full.txt", accept="text/plain"),
+    )
+    write_bytes(
+        out_dir / "sitemap.xml",
+        fetch_bytes(base_url, "/sitemap.xml", accept="application/xml"),
+    )
+    robots_txt = fetch_bytes(base_url, "/robots.txt").decode("utf-8")
+    if "Sitemap:" not in robots_txt:
+        robots_txt = robots_txt.rstrip() + f"\n\nSitemap: {resolved_site_url}/sitemap.xml\n"
+    write_bytes(out_dir / "robots.txt", robots_txt.encode("utf-8"))
     for portrait_file in (
         "portrait.png",
         "portrait-480.webp",
         "portrait-960.webp",
         "portrait-480.avif",
         "portrait-960.avif",
+        "portrait-og.jpg",
     ):
         write_bytes(
             out_dir / "assets" / "images" / portrait_file,
@@ -449,6 +550,12 @@ def export_site(
     # 4. Copy public/ -> dist/static/ + minified supabase-bridge.js
     if public_dir.exists():
         shutil.copytree(public_dir, out_dir / "static", dirs_exist_ok=True)
+        manifest_path = out_dir / "static" / "manifest.webmanifest"
+        if bp and manifest_path.exists():
+            manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if manifest_data.get("start_url") == "/":
+                manifest_data["start_url"] = f"{bp}/"
+            manifest_path.write_text(json.dumps(manifest_data, indent=2) + "\n", encoding="utf-8")
     bridge_src = Path(__file__).resolve().parent / "supabase_bridge.js"
     bridge_min = minify_code(bridge_src.read_text(encoding="utf-8"), "js")
     write_bytes(out_dir / "static" / "supabase-bridge.js", bridge_min.encode("utf-8"))
@@ -461,6 +568,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Export portfolio-api as a static site.")
     parser.add_argument("--base-url", default="http://127.0.0.1:3000")
     parser.add_argument("--base-path", default="")
+    parser.add_argument("--site-url", default="")
     parser.add_argument("--out", default="dist")
     parser.add_argument("--public-dir", default="public")
     parser.add_argument("--supabase-url", default="")
@@ -474,6 +582,7 @@ def main() -> None:
         public_dir=Path(args.public_dir),
         supabase_url=args.supabase_url,
         supabase_anon_key=args.supabase_anon_key,
+        site_url=args.site_url,
     )
 
 

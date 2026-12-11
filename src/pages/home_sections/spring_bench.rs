@@ -103,7 +103,7 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
                             aria-valuenow="14"
                             class="iso-bench-plate relative rounded-2xl border border-black/12 dark:border-white/14 bg-[#fbfbfa] dark:bg-[#111114] px-4 sm:px-6 pt-11 pb-12 select-none cursor-ew-resize focus:outline-none focus:ring-2 focus:ring-neutral-950/30 dark:focus:ring-white/30 transition-colors duration-300"
                         >
-                            <div class="pointer-events-none absolute inset-x-4 sm:inset-x-5 top-3.5 flex items-center justify-between text-[10px] font-mono text-neutral-500 dark:text-neutral-400">
+                            <div class="pointer-events-none absolute inset-x-4 sm:inset-x-5 top-3.5 flex items-center justify-between text-[10px] font-mono text-neutral-600 dark:text-neutral-400">
                                 <span data-copy="bench.plate_fig">{plate_fig}</span>
                                 <span data-copy="bench.plate_title" class="tracking-widest uppercase">{plate_title}</span>
                             </div>
@@ -112,7 +112,7 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
                                 {bench_svg}
                             </div>
 
-                            <div class="pointer-events-none absolute inset-x-4 sm:inset-x-5 bottom-3.5 flex items-center justify-end sm:justify-between gap-2 text-[10px] font-mono text-neutral-500 dark:text-neutral-400">
+                            <div class="pointer-events-none absolute inset-x-4 sm:inset-x-5 bottom-3.5 flex items-center justify-end sm:justify-between gap-2 text-[10px] font-mono text-neutral-600 dark:text-neutral-400">
                                 <span data-copy="bench.plate_hint" class="hidden sm:inline uppercase tracking-wider">{plate_hint}</span>
                                 <span data-bench-readout class="tabular-nums text-neutral-800 dark:text-neutral-200 truncate">smooth - k=140 - {stop_0} - x=14.0</span>
                             </div>

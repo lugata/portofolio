@@ -1,9 +1,12 @@
 // src/apps/home/contact.rs
 // UI 6: Minimal Contact section + compact floating Quick-Ask drawer.
 
+use crate::layouts::seo::{
+    DEFAULT_GITHUB_URL, DEFAULT_LINKEDIN_URL, DEFAULT_SCHOLAR_URL, GOOGLE_DEV_PROFILE_URL,
+};
 use crate::models::{escape_html, SiteCopy};
 
-const FORM_FIELD_CLASS: &str = "w-full rounded-xl bg-white dark:bg-[#111114] border border-black/15 dark:border-white/15 px-3.5 py-2.5 text-sm text-neutral-950 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-neutral-950 dark:focus:border-white transition-colors";
+const FORM_FIELD_CLASS: &str = "w-full rounded-xl bg-white dark:bg-[#111114] border border-black/15 dark:border-white/15 px-3.5 py-2.5 text-sm text-neutral-950 dark:text-white placeholder:text-neutral-600 dark:placeholder:text-neutral-400 focus:outline-none focus:border-neutral-950 dark:focus:border-white focus-visible:ring-2 focus-visible:ring-neutral-950 dark:focus-visible:ring-white transition-colors";
 
 fn format_wa_href(raw: &str) -> String {
     let digits: String = raw.chars().filter(char::is_ascii_digit).collect();
@@ -39,12 +42,17 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
     let github_url = escape_html(
         &copy
             .safe_https_url("social.github_url")
-            .unwrap_or_else(|| "https://github.com/lugata".to_string()),
+            .unwrap_or_else(|| DEFAULT_GITHUB_URL.to_string()),
     );
     let linkedin_url = escape_html(
         &copy
             .safe_https_url("social.linkedin_url")
-            .unwrap_or_else(|| "https://www.linkedin.com".to_string()),
+            .unwrap_or_else(|| DEFAULT_LINKEDIN_URL.to_string()),
+    );
+    let scholar_url = escape_html(
+        &copy
+            .safe_https_url("social.scholar_url")
+            .unwrap_or_else(|| DEFAULT_SCHOLAR_URL.to_string()),
     );
 
     // proa-perf-ok: pre-escaped static contact section template
@@ -71,10 +79,10 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
                             <a href="{wa_href}" target="_blank" rel="noopener noreferrer" data-copy-wa="1" data-copy="contact.whatsapp_label" class="hover:text-neutral-950 dark:hover:text-white transition-colors no-underline">{wa_label}</a>
                         </div>
                         <div class="flex flex-wrap items-center gap-5 text-xs font-medium text-neutral-600 dark:text-neutral-400 pt-1">
-                            <a href="{github_url}" target="_blank" rel="noopener noreferrer" class="hover:text-neutral-950 dark:hover:text-white transition-colors no-underline"><span data-copy="nav.github">{nav_github}</span> &nearr;</a>
-                            <a href="{linkedin_url}" target="_blank" rel="noopener noreferrer" class="hover:text-neutral-950 dark:hover:text-white transition-colors no-underline"><span data-copy="nav.linkedin">{nav_linkedin}</span> &nearr;</a>
-                            <a href="/manage" class="hover:text-neutral-950 dark:hover:text-white transition-colors no-underline"><span data-copy="nav.manage">{nav_manage}</span> &rarr;</a>
-                            <a href="/api/projects" class="hover:text-neutral-950 dark:hover:text-white transition-colors no-underline">JSON <span data-copy="nav.api">{nav_api}</span> &rarr;</a>
+                            <a href="{github_url}" target="_blank" rel="noopener noreferrer" aria-label="GitHub profile" class="hover:text-neutral-950 dark:hover:text-white transition-colors no-underline"><span data-copy="nav.github">{nav_github}</span> <span aria-hidden="true">&nearr;</span></a>
+                            <a href="{linkedin_url}" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn profile" class="hover:text-neutral-950 dark:hover:text-white transition-colors no-underline"><span data-copy="nav.linkedin">{nav_linkedin}</span> <span aria-hidden="true">&nearr;</span></a>
+                            <a href="{scholar_url}" target="_blank" rel="noopener noreferrer" aria-label="Google Scholar profile" class="hover:text-neutral-950 dark:hover:text-white transition-colors no-underline">Google Scholar <span aria-hidden="true">&nearr;</span></a>
+                            <a href="{GOOGLE_DEV_PROFILE_URL}" target="_blank" rel="noopener noreferrer" aria-label="Google Developers profile" class="hover:text-neutral-950 dark:hover:text-white transition-colors no-underline">Google Developers <span aria-hidden="true">&nearr;</span></a>
                         </div>
                     </div>
                 </div>
@@ -129,7 +137,8 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
                     <div data-ask-keep="1" class="flex flex-wrap gap-1.5">{presets}<button type="button" onclick="askPreset('research')" class="px-2.5 py-1 rounded-full border border-black/15 dark:border-white/15 text-[11px] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer">Research</button><button type="button" onclick="askPreset('certs')" class="px-2.5 py-1 rounded-full border border-black/15 dark:border-white/15 text-[11px] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer">Certificates</button></div>
                 </div>
                 <form onsubmit="handleAssistantInput(event)" class="p-2.5 border-t border-black/10 dark:border-white/10 flex items-center gap-2">
-                    <input id="assistant-input" type="text" data-copy-placeholder="ask.input_ph" placeholder="{ask_ph}" class="flex-1 bg-black/[0.04] dark:bg-white/[0.06] rounded-full px-3 py-1.5 text-xs focus:outline-none text-neutral-950 dark:text-white placeholder:text-neutral-500">
+                    <label for="assistant-input" class="sr-only">Ask about Dauw Bastha Fiastat Lugata</label>
+                    <input id="assistant-input" type="text" data-copy-placeholder="ask.input_ph" placeholder="{ask_ph}" class="flex-1 bg-black/[0.04] dark:bg-white/[0.06] rounded-full px-3 py-1.5 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 dark:focus-visible:ring-white text-neutral-950 dark:text-white placeholder:text-neutral-600 dark:placeholder:text-neutral-400">
                     <button id="assistant-send-btn" type="submit" aria-label="Send question" class="w-7 h-7 rounded-full bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 flex items-center justify-center text-xs shrink-0 hover:opacity-85 cursor-pointer">&rarr;</button>
                 </form>
             </div>
@@ -142,8 +151,6 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
         wa_label = copy.esc("contact.whatsapp_label"),
         nav_github = copy.esc("nav.github"),
         nav_linkedin = copy.esc("nav.linkedin"),
-        nav_manage = copy.esc("nav.manage"),
-        nav_api = copy.esc("nav.api"),
         label_name = copy.esc("contact.label_name"),
         ph_name = copy.esc("contact.ph_name"),
         label_email = copy.esc("contact.label_email"),

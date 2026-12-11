@@ -84,7 +84,7 @@ pub fn render_with_state(
                         <span class="reveal-line-inner" data-copy-lines="projects.heading">{heading}</span>
                     </h2>
                     <p data-reveal="up" style="--delay: 70ms" class="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 mt-3 leading-relaxed">
-                        {total} <span data-copy="projects.subtitle">{subtitle}</span>
+                        <span data-projects-total>{total}</span> <span data-copy="projects.subtitle">{subtitle}</span>
                     </p>
                 </div>
                 <div class="flex items-center gap-4">

@@ -3,7 +3,7 @@ use axum::{
     Router,
 };
 use proa::axum::{router_from_spec, FrameworkBuildError, FrameworkBuilder, Route};
-use proa::framework::RobotsTxt;
+use proa::framework::{ChangeFreq, RobotsTxt, SitemapPriority, SitemapUrl};
 use tower_http::trace::TraceLayer;
 
 use crate::{app::AppState, endpoints, pages, static_assets};
@@ -23,6 +23,8 @@ pub fn router(state: AppState, base_path: proa::BasePath) -> Result<Router, Fram
         // proa:explicit-routes:start
         .route("/index.md", get(pages::home::markdown))
         .route("/portfolio.md", get(pages::home::markdown))
+        .route("/llms.txt", get(pages::home::llms_txt))
+        .route("/llms-full.txt", get(pages::home::llms_full_txt))
         .route("/assets/images/{file}", get(static_assets::image_asset))
         .route(
             "/assets/studio-admin.js",
@@ -107,15 +109,29 @@ pub fn router(state: AppState, base_path: proa::BasePath) -> Result<Router, Fram
     };
 
     let robots = RobotsTxt::new()
-        .group("*")
-        .expect("valid robots user-agent")
-        .allow("/")
-        .expect("valid allow rule")
-        .disallow("/manage")
-        .expect("valid disallow rule");
+        .group("*")?
+        .allow("/")?
+        .disallow("/manage")?
+        .disallow("/api/")?
+        .disallow("/portfolio.md")?;
+
+    let public_origin =
+        crate::layouts::seo::public_origin_from_site_url(crate::layouts::site_url());
+    let sitemap_urls = [
+        SitemapUrl::new("/")?
+            .lastmod(crate::layouts::seo::SITEMAP_LASTMOD)?
+            .changefreq(ChangeFreq::Weekly)
+            .priority(SitemapPriority::ONE),
+        SitemapUrl::new("/projects/")?
+            .lastmod(crate::layouts::seo::SITEMAP_LASTMOD)?
+            .changefreq(ChangeFreq::Weekly)
+            .priority(SitemapPriority::tenths(9).expect("valid sitemap priority")),
+    ];
 
     let app = FrameworkBuilder::new()
         .with_base_path(base_path)
+        .with_public_origin(&public_origin)?
+        .with_sitemap(sitemap_urls)
         .with_body_limit(8 * 1024 * 1024)
         .with_robots(robots)
         .with_dynamic_routes_and_metadata(router, metadata)

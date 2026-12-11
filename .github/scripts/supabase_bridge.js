@@ -6,6 +6,7 @@
     const STORAGE_KEY = 'lugata_sb_session';
     const PUB_CACHE_KEY = 'lugata_sb_pub_v1';
     const BUCKET = 'portfolio-media';
+    const IS_SEARCH_CRAWLER = /Googlebot|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot/i.test(navigator.userAgent || '');
     const nativeFetch = window.fetch.bind(window);
     const nativeBeacon = navigator.sendBeacon ? navigator.sendBeacon.bind(navigator) : null;
 
@@ -163,17 +164,28 @@
     function loadStateSnapshot(force = false) {
         if (!force && stateSnapshotPromise) return stateSnapshotPromise;
         stateSnapshotPromise = (async () => {
-            const [defaults, remoteRes] = await Promise.all([
-                getStaticAnim(),
-                nativeFetch(`${SB_URL}/rest/v1/portfolio_state?id=eq.1&select=snapshot`, {
-                    headers: sbHeaders(null),
-                }).catch(() => null),
-            ]);
             try {
+                const remoteRes = await nativeFetch(`${SB_URL}/rest/v1/portfolio_state?id=eq.1&select=snapshot`, {
+                    headers: sbHeaders(null),
+                });
                 if (remoteRes && remoteRes.ok) {
                     const rows = await remoteRes.json();
-                    if (Array.isArray(rows) && rows[0]?.snapshot) {
-                        const remote = rows[0].snapshot;
+                    const remote = Array.isArray(rows) ? rows[0]?.snapshot : null;
+                    if (remote && typeof remote === 'object') {
+                        const isComplete = Boolean(
+                            remote.global &&
+                            remote.profile &&
+                            remote.texts &&
+                            Array.isArray(remote.presets) && remote.presets.length > 0 &&
+                            Array.isArray(remote.sections) && remote.sections.length > 0
+                        );
+                        if (isComplete) {
+                            return remote;
+                        }
+                        if (IS_SEARCH_CRAWLER) {
+                            return remote;
+                        }
+                        const defaults = await getStaticAnim();
                         return {
                             ...defaults.snapshot,
                             ...remote,
@@ -190,6 +202,10 @@
                     }
                 }
             } catch (_) {}
+            if (IS_SEARCH_CRAWLER) {
+                throw new Error('Skip static /api fallback for search crawlers');
+            }
+            const defaults = await getStaticAnim();
             return structuredClone(defaults.snapshot);
         })();
         return stateSnapshotPromise;
@@ -257,6 +273,9 @@
                     }
                 }
             } catch (_) {}
+            if (IS_SEARCH_CRAWLER) {
+                throw new Error('Skip static /api fallback for search crawlers');
+            }
             const fallback = await fetchStaticJson('/api/projects');
             return Array.isArray(fallback) ? fallback.map(mapProjectRow) : [];
         })();
@@ -1136,6 +1155,7 @@
         const domain = String(p.domain || 'ops').toUpperCase();
         const imgUrl = String(p.image_url || '').trim();
         const thumbCls = imgUrl ? 'block' : 'hidden';
+        const imgSrcAttr = imgUrl ? ` src="${escapeAttrText(imgUrl)}"` : '';
 
         const wrap = document.createElement('div');
         wrap.id = `manage-project-row-${id}`;
@@ -1143,7 +1163,7 @@
         wrap.innerHTML = `
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="min-w-0 flex items-center gap-3">
-                    <img data-project-img="${id}" src="${escapeAttrText(imgUrl)}" alt="${escapeAttrText(p.title)}" class="${thumbCls} w-10 h-10 rounded-lg object-cover border border-black/10 dark:border-white/10 shrink-0">
+                    <img data-project-img="${id}"${imgSrcAttr} width="40" height="40" alt="${escapeAttrText(p.title)}" class="${thumbCls} w-10 h-10 rounded-lg object-cover border border-black/10 dark:border-white/10 shrink-0">
                     <div class="min-w-0">
                         <div class="flex items-center gap-2 flex-wrap">
                             <span class="font-mono text-[11px] text-neutral-400">#${padId}</span>
@@ -1178,11 +1198,16 @@
         return wrap;
     }
 
-    function buildPublicArchiveRowElement(p) {
+    function buildPublicArchiveRowElement(p, headingTag = 'h4') {
         const id = Number(p.id);
         const padId = String(id).padStart(2, '0');
+        const hTag = headingTag === 'h2' ? 'h2' : 'h4';
+        const isCatalogCard = hTag === 'h2';
         const imgUrl = String(p.image_url || '').trim();
-        const thumbCls = imgUrl ? 'block' : 'hidden';
+        const thumbSlotCls = imgUrl ? 'block shrink-0' : 'hidden shrink-0';
+        const thumbHtml = imgUrl
+            ? `<img data-project-img="${id}" src="${escapeAttrText(imgUrl)}" width="40" height="40" alt="${escapeAttrText(p.title)}" loading="lazy" decoding="async" class="block w-10 h-10 rounded-lg object-cover border border-black/10 dark:border-white/10 shrink-0">`
+            : '';
         const tagsHtml = (p.tech_stack || []).slice(0, 3)
             .map((tech) => `<span class="px-2 py-0.5 rounded-md text-[10px] font-mono bg-black/[0.05] dark:bg-white/[0.07] text-neutral-700 dark:text-neutral-300">${escapeAttrText(tech)}</span>`)
             .join('');
@@ -1190,17 +1215,19 @@
         const article = document.createElement('article');
         article.id = `project-${id}`;
         article.dataset.projectCard = String(id);
-        article.dataset.projectDomain = String(p.domain || 'ops');
-        article.className = 'group border-b border-black/10 dark:border-white/10 py-4 transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.025] px-2 -mx-2 rounded-xl';
+        article.dataset.projectDomain = String(p.domain || deriveDomain(p) || 'ops');
+        article.className = isCatalogCard
+            ? 'group rounded-2xl border border-black/10 dark:border-white/12 bg-white dark:bg-[#111114] p-5 transition-colors hover:border-black/25 dark:hover:border-white/25'
+            : 'group border-b border-black/10 dark:border-white/10 py-4 transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.025] px-2 -mx-2 rounded-xl';
         article.innerHTML = `
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="min-w-0 flex items-center gap-3.5">
                     <span class="font-mono text-[11px] text-neutral-400 dark:text-neutral-500 shrink-0">${padId}</span>
-                    <img data-project-img="${id}" src="${escapeAttrText(imgUrl)}" alt="${escapeAttrText(p.title)}" loading="lazy" class="${thumbCls} w-10 h-10 rounded-lg object-cover border border-black/10 dark:border-white/10 shrink-0">
+                    <span data-project-thumb-slot="${id}" class="${thumbSlotCls}">${thumbHtml}</span>
                     <div class="min-w-0">
                         <div class="flex items-center gap-2.5 flex-wrap">
-                            <h3 class="text-base font-bold tracking-[-0.02em] text-neutral-950 dark:text-white leading-snug">${escapeAttrText(p.title)}</h3>
-                            <span class="text-[10px] font-mono text-neutral-500 dark:text-neutral-400">${escapeAttrText(String(p.domain || 'ops').toUpperCase())}</span>
+                            <${hTag} class="text-base font-bold tracking-[-0.02em] text-neutral-950 dark:text-white leading-snug">${escapeAttrText(p.title)}</${hTag}>
+                            <span class="text-[10px] font-mono text-neutral-500 dark:text-neutral-400">${escapeAttrText(String(p.domain || deriveDomain(p) || 'ops').toUpperCase())}</span>
                         </div>
                         <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-0.5 leading-relaxed">${escapeAttrText(p.description)}</p>
                     </div>
@@ -1215,7 +1242,7 @@
             <div id="project-spec-${id}" class="hidden mt-3.5 pl-0 sm:pl-7 select-text">
                 <div class="flex items-center justify-between text-[11px] font-mono text-neutral-500 dark:text-neutral-400 mb-1.5">
                     <span>GET /api/projects/${id}</span>
-                    <a href="${apiUrl(`/api/projects/${id}`)}" class="underline underline-offset-2 hover:text-neutral-950 dark:hover:text-white">Raw JSON &nearr;</a>
+                    <a href="${apiUrl(`/api/projects/${id}`)}" rel="nofollow" class="underline underline-offset-2 hover:text-neutral-950 dark:hover:text-white">Raw JSON &nearr;</a>
                 </div>
                 <pre id="project-spec-json-${id}" class="text-[11px] font-mono leading-relaxed p-3 rounded-xl bg-black/[0.04] dark:bg-white/[0.05] text-neutral-800 dark:text-neutral-200 overflow-x-auto whitespace-pre-wrap break-words">Loading live spec...</pre>
             </div>
@@ -1246,9 +1273,11 @@
         const archiveContainer = document.querySelector('[data-archive-section] > div:last-child');
         const catalogContainer = document.querySelector('[data-projects-page] .grid');
         const publicTarget = archiveContainer || catalogContainer;
+        const isCatalogGrid = !archiveContainer && Boolean(catalogContainer);
 
         list.forEach((p) => {
             const id = String(p.id);
+            const domainSlug = String(p.domain || deriveDomain(p) || 'ops');
             const t = document.querySelector(`[data-project-row-title="${id}"]`);
             const d = document.querySelector(`[data-project-row-desc="${id}"]`);
             const s = document.querySelector(`[data-project-row-stack="${id}"]`);
@@ -1269,14 +1298,40 @@
             const existingCards = document.querySelectorAll(`[data-project-card="${id}"]`);
             if (existingCards.length) {
                 existingCards.forEach((card) => {
-                    const cardTitle = card.querySelector('h3, h4');
+                    card.dataset.projectDomain = domainSlug;
+                    const cardTitle = card.querySelector('h2, h3, h4');
                     const cardDesc = card.querySelector('p');
                     if (cardTitle) cardTitle.textContent = p.title;
                     if (cardDesc) cardDesc.textContent = p.description;
                 });
+                if (typeof window.applyProjectImageDom === 'function') {
+                    window.applyProjectImageDom(p.id, p.image_url || '');
+                }
             } else if (publicTarget) {
-                publicTarget.appendChild(buildPublicArchiveRowElement(p));
+                publicTarget.appendChild(buildPublicArchiveRowElement(p, isCatalogGrid ? 'h2' : 'h4'));
             }
+        });
+
+        const activeFilterBtn = document.querySelector('[data-filter-btn][aria-pressed="true"]');
+        const activeDomain = activeFilterBtn?.dataset.filterBtn || 'all';
+        if (activeDomain !== 'all') {
+            document.querySelectorAll('[data-project-domain]').forEach((el) => {
+                el.classList.toggle('hidden', el.dataset.projectDomain !== activeDomain);
+            });
+        }
+
+        document.querySelectorAll('[data-projects-total]').forEach((el) => {
+            el.textContent = String(list.length);
+        });
+
+        const domainCounts = { all: list.length };
+        list.forEach((p) => {
+            const slug = String(p.domain || deriveDomain(p) || 'ops');
+            domainCounts[slug] = (domainCounts[slug] || 0) + 1;
+        });
+        document.querySelectorAll('[data-filter-count]').forEach((el) => {
+            const slug = el.dataset.filterCount || '';
+            if (slug) el.textContent = String(domainCounts[slug] || 0);
         });
 
         const sel = document.getElementById('drawer-project-id');

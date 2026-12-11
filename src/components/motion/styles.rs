@@ -12,7 +12,7 @@ pub fn css() -> &'static str {
             --surface: var(--theme-light-surface, #ffffff);
             --surface-2: color-mix(in srgb, var(--ground) 90%, var(--ink) 10%);
             --ink: var(--theme-light-text, #0a0a0c);
-            --ink-muted: color-mix(in srgb, var(--ink) 58%, var(--ground));
+            --ink-muted: color-mix(in srgb, var(--ink) 62%, var(--ground));
             --hairline: color-mix(in srgb, var(--ink) 12%, transparent);
 
             /* Anatomy Isometric Four-Tone Tokens (Light Paper Mode) */
@@ -41,7 +41,7 @@ pub fn css() -> &'static str {
             --surface: var(--theme-dark-surface, #111114);
             --surface-2: color-mix(in srgb, var(--surface) 88%, var(--ink) 12%);
             --ink: var(--theme-dark-text, #f5f5f7);
-            --ink-muted: color-mix(in srgb, var(--ink) 58%, var(--ground));
+            --ink-muted: color-mix(in srgb, var(--ink) 62%, var(--ground));
             --hairline: color-mix(in srgb, var(--ink) 13%, transparent);
 
             /* Anatomy Isometric Four-Tone Tokens (Obsidian Dark Mode) */
@@ -129,8 +129,15 @@ pub fn css() -> &'static str {
         .portrait-3d-front { transform: rotateY(0deg) translateZ(1px); }
         .portrait-3d-back { transform: rotateY(180deg) translateZ(1px); }
 
-        /* Pinned Hero -> About stage when viewport is tall enough (>= 520px) */
-        @media (min-height: 520px) {
+        a[href], button:not(:disabled), summary, select, label[for] { cursor: pointer; }
+        button:disabled { cursor: not-allowed; }
+        :focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: 2px;
+        }
+
+        /* Pinned Hero -> About stage when viewport is a normal interactive height (520px..1500px) */
+        @media (min-height: 520px) and (max-height: 1500px) {
             .js [data-hero-stage] { height: 195vh; height: 195svh; }
             .js [data-hero-sticky] {
                 position: sticky;
@@ -145,13 +152,13 @@ pub fn css() -> &'static str {
                 position: absolute;
                 left: 1.25rem;
                 right: 1.25rem;
-                top: clamp(4.75rem, 11vh, 6.75rem);
+                top: clamp(4.25rem, 9.5vh, 6.25rem);
             }
             .js [data-hero-about-left],
             .js [data-hero-about-right] { opacity: 0; }
         }
 
-        @media (max-height: 519px) {
+        @media (max-height: 519px), (min-height: 1501px) {
             .js [data-hero-stage] { height: auto; }
             .js [data-hero-sticky] {
                 position: relative;
@@ -161,6 +168,24 @@ pub fn css() -> &'static str {
                 overflow: visible;
             }
             .js [data-hero-title] { position: static; margin-bottom: 1.25rem; }
+            .js [data-hero-meta] { position: static; margin-top: 1.5rem; }
+            .js [data-hero-cue] { display: none; }
+            .js [data-hero-about-left],
+            .js [data-hero-about-right] { opacity: 1; }
+        }
+
+        /* Compact narrow viewports (e.g. 360x640 phones & 200% zoom) unpin so H1 never overlaps portrait or clips CTAs */
+        @media (max-width: 767px) and (max-height: 700px) {
+            .js [data-hero-stage] { height: auto; }
+            .js [data-hero-sticky] {
+                position: relative;
+                height: auto;
+                padding-top: 4.5rem;
+                padding-bottom: 2.25rem;
+                overflow: visible;
+            }
+            .js [data-hero-title] { position: static; margin-bottom: 1.25rem; }
+            .js [data-hero-meta] { position: static; margin-top: 1.5rem; }
             .js [data-hero-cue] { display: none; }
             .js [data-hero-about-left],
             .js [data-hero-about-right] { opacity: 1; }
@@ -170,7 +195,7 @@ pub fn css() -> &'static str {
             .js [data-hero-title] {
                 left: 2rem;
                 right: 2rem;
-                top: clamp(4.5rem, 11.5vh, 7.5rem);
+                top: clamp(4.25rem, 10vh, 6.75rem);
             }
         }
 
@@ -258,6 +283,31 @@ pub fn css() -> &'static str {
         #motion, #projects, #skills, #experience, #credentials, #contact {
             content-visibility: auto;
             contain-intrinsic-size: auto 760px;
+        }
+
+        @media (min-height: 1501px) {
+            .js [data-reveal="up"],
+            .js [data-reveal="folder"] {
+                opacity: 1;
+                transform: none;
+                transition: none;
+            }
+            .js [data-reveal="line"] > .reveal-line-inner {
+                transform: none;
+                transition: none;
+            }
+            .js [data-reveal="rule"] {
+                transform: scaleX(1);
+                transition: none;
+            }
+            .js [data-reveal="footer-stage"] {
+                clip-path: none;
+                opacity: 1;
+                transition: none;
+            }
+            #motion, #projects, #skills, #experience, #credentials, #contact {
+                content-visibility: visible;
+            }
         }
 
         @media (prefers-reduced-motion: reduce) {

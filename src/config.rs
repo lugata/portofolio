@@ -2,7 +2,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use crate::db::PgConfig;
-use crate::models::copy::sanitize_ga_measurement_id;
+use crate::models::copy::{sanitize_ga_measurement_id, sanitize_google_site_verification};
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -28,6 +28,7 @@ pub struct Config {
     pub root_username: String,
     pub root_password: String,
     pub ga_measurement_id: String,
+    pub google_site_verification: String,
 }
 
 impl Config {
@@ -81,6 +82,11 @@ impl Config {
             root_password: get("ROOT_PASSWORD", "root2026"),
             ga_measurement_id: sanitize_ga_measurement_id(&get("GA_MEASUREMENT_ID", ""))
                 .unwrap_or_default(),
+            google_site_verification: sanitize_google_site_verification(&get(
+                "GOOGLE_SITE_VERIFICATION",
+                "",
+            ))
+            .unwrap_or_default(),
         })
     }
 
@@ -108,6 +114,7 @@ impl Config {
             root_username: "root".to_string(),
             root_password: "root2026".to_string(),
             ga_measurement_id: String::new(),
+            google_site_verification: String::new(),
         })
     }
 

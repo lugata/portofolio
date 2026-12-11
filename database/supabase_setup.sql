@@ -242,3 +242,37 @@ create policy "Admin delete portfolio-media"
     on storage.objects for delete
     to authenticated
     using (bucket_id = 'portfolio-media');
+
+-- Idempotent SEO & root-domain (https://lugata.github.io) state sync for existing row id=1.
+-- Safe to re-run: normalizes old /portofolio/ portrait path, verified social URLs, and copy defaults.
+update public.portfolio_state
+set
+    snapshot = jsonb_set(
+        jsonb_set(
+            snapshot,
+            '{profile,avatar_url}',
+            to_jsonb(
+                case
+                    when coalesce(snapshot #>> '{profile,avatar_url}', '') like '/portofolio/%'
+                        then regexp_replace(snapshot #>> '{profile,avatar_url}', '^/portofolio', '')
+                    when coalesce(snapshot #>> '{profile,avatar_url}', '') = ''
+                        then '/assets/images/portrait.png'
+                    else snapshot #>> '{profile,avatar_url}'
+                end
+            ),
+            true
+        ),
+        '{texts}',
+        coalesce(snapshot -> 'texts', '{}'::jsonb) || jsonb_build_object(
+            'social.github_url', 'https://github.com/lugata',
+            'social.linkedin_url', 'https://www.linkedin.com/in/dauw-bastha-fiastat-lugata-8a1166222/',
+            'social.scholar_url', 'https://scholar.google.com/citations?user=Q_4QJ88AAAAJ',
+            'contact.submit_btn', 'Send message',
+            'hero.period', '2018 - 2026',
+            'hero.bio', 'Fullstack Developer & Published Researcher in Pasuruan, Jawa Timur, Indonesia. Builds with Rust (Proa, Loco, Axum), Laravel, and Flutter. Wisudawan Terbaik ITB Yadika Pasuruan, Google Play Academy Study Jams Alumni & Gemini API Competition Builder.',
+            'ask.ans_projects', 'Fullstack portfolio built across Rust (Proa, Loco, Axum), Laravel, and Flutter. Inspect live entries in the Projects catalog.'
+        ),
+        true
+    ),
+    updated_at = now()
+where id = 1;

@@ -77,8 +77,18 @@ pub fn script() -> &'static str {
                 return Math.min(100, Math.max(0, Math.round(((scrollTop + cachedViewH) / cachedFullH) * 100)));
             }
 
+            function isAutomatedBot() {
+                try {
+                    if (navigator.webdriver) return true;
+                    const ua = navigator.userAgent || '';
+                    return /Googlebot|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|HeadlessChrome|Lighthouse|PTST/i.test(ua);
+                } catch (_) {
+                    return false;
+                }
+            }
+
             function sendPayload(payload, preferBeacon) {
-                if (window.location.pathname.startsWith('/manage')) return;
+                if (isAutomatedBot() || window.location.pathname.startsWith('/manage')) return;
                 ensureIds();
                 const full = Object.assign(
                     {
@@ -109,7 +119,7 @@ pub fn script() -> &'static str {
             }
 
             window.__lugataTrack = function (eventType, extra, preferBeacon) {
-                if (window.location.pathname.startsWith('/manage')) return;
+                if (isAutomatedBot() || window.location.pathname.startsWith('/manage')) return;
                 const data = Object.assign({ event_type: eventType }, extra || {});
                 sendPayload(data, Boolean(preferBeacon));
                 if (typeof window.gtag === 'function') {
@@ -175,7 +185,7 @@ pub fn script() -> &'static str {
             }
 
             window.initAnalyticsTracker = function () {
-                if (initialized || window.location.pathname.startsWith('/manage')) return;
+                if (initialized || isAutomatedBot() || window.location.pathname.startsWith('/manage')) return;
                 initialized = true;
                 ensureIds();
                 maxScrollPct = computeScrollPct();

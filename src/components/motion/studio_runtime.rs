@@ -229,15 +229,59 @@ pub fn public_script() -> &'static str {
 
         function applyProjectImageDom(id, rawUrl) {
             const url = (rawUrl || '').trim();
-            document.querySelectorAll(`[data-project-img="${id}"]`).forEach((img) => {
+            document.querySelectorAll(`[data-project-media-wrap="${id}"]`).forEach((wrap) => {
+                let img = wrap.querySelector(`img[data-project-img="${id}"]`);
+                if (url) {
+                    if (!img) {
+                        img = document.createElement('img');
+                        img.dataset.projectImg = String(id);
+                        img.width = 640;
+                        img.height = 360;
+                        img.loading = 'lazy';
+                        img.decoding = 'async';
+                        const card = wrap.closest('[data-project-card]');
+                        const heading = card ? card.querySelector('h2, h3, h4') : null;
+                        img.alt = heading ? heading.textContent.trim() : `Project ${id}`;
+                        img.className = 'w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]';
+                        wrap.appendChild(img);
+                    }
+                    img.src = url;
+                    img.classList.remove('hidden');
+                    img.classList.add('block');
+                } else if (img) {
+                    img.remove();
+                }
+                wrap.classList.toggle('hidden', !url);
+                wrap.classList.toggle('block', Boolean(url));
+            });
+            document.querySelectorAll(`[data-project-thumb-slot="${id}"]`).forEach((slot) => {
+                let img = slot.querySelector(`img[data-project-img="${id}"]`);
+                if (url) {
+                    if (!img) {
+                        img = document.createElement('img');
+                        img.dataset.projectImg = String(id);
+                        img.width = 40;
+                        img.height = 40;
+                        img.loading = 'lazy';
+                        img.decoding = 'async';
+                        const card = slot.closest('[data-project-card]');
+                        const heading = card ? card.querySelector('h2, h3, h4') : null;
+                        img.alt = heading ? heading.textContent.trim() : `Project ${id}`;
+                        img.className = 'block w-10 h-10 rounded-lg object-cover border border-black/10 dark:border-white/10 shrink-0';
+                        slot.appendChild(img);
+                    }
+                    img.src = url;
+                } else if (img) {
+                    img.remove();
+                }
+                slot.classList.toggle('hidden', !url);
+                slot.classList.toggle('block', Boolean(url));
+            });
+            document.querySelectorAll(`#manage-projects-list img[data-project-img="${id}"]`).forEach((img) => {
                 if (url) img.src = url;
                 else img.removeAttribute('src');
                 img.classList.toggle('hidden', !url);
                 img.classList.toggle('block', Boolean(url));
-            });
-            document.querySelectorAll(`[data-project-media-wrap="${id}"]`).forEach((wrap) => {
-                wrap.classList.toggle('hidden', !url);
-                wrap.classList.toggle('block', Boolean(url));
             });
         }
 
@@ -273,11 +317,28 @@ pub fn public_script() -> &'static str {
                 heroSvg.classList.toggle('hidden', !isSvg);
             }
 
-            const backImg = document.getElementById('hero-portrait-back-img');
-            if (backImg) {
-                if (backUrl) backImg.src = backUrl;
-                else backImg.removeAttribute('src');
-                backImg.classList.toggle('hidden', !backUrl);
+            let backImg = document.getElementById('hero-portrait-back-img');
+            if (backUrl) {
+                if (!backImg) {
+                    const backFace = document.querySelector('.portrait-3d-back');
+                    if (backFace) {
+                        backImg = document.createElement('img');
+                        backImg.id = 'hero-portrait-back-img';
+                        backImg.width = 480;
+                        backImg.height = 600;
+                        backImg.loading = 'lazy';
+                        backImg.decoding = 'async';
+                        backImg.alt = '';
+                        backImg.className = 'block absolute inset-0 w-full h-full object-cover opacity-35';
+                        backFace.prepend(backImg);
+                    }
+                }
+                if (backImg) {
+                    backImg.src = backUrl;
+                    backImg.classList.remove('hidden');
+                }
+            } else if (backImg) {
+                backImg.remove();
             }
 
             const prev = document.getElementById('manage-portrait-preview');
@@ -314,6 +375,16 @@ pub fn public_script() -> &'static str {
                 renderSpringOscilloscope(Number(cfg.scroll_k || 140), Number(cfg.scroll_c || 23.66));
             }
             if (typeof initAdobeColorWheel === 'function') initAdobeColorWheel();
+            const isManageView = Boolean(document.querySelector('[data-manage-page]'));
+            const hasSupabaseBridge = Boolean(
+                window.__LUGATA_SUPABASE__ &&
+                window.__LUGATA_SUPABASE__.url &&
+                window.__LUGATA_SUPABASE__.anonKey
+            );
+            const isSearchCrawler = /Googlebot|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot/i.test(navigator.userAgent || '');
+            if (isSearchCrawler && !hasSupabaseBridge && !isManageView) {
+                return;
+            }
             try {
                 const [authRes, animRes, imgRes, projRes] = await Promise.all([
                     fetch('/api/auth/session'),

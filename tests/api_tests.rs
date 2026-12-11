@@ -1687,3 +1687,206 @@ async fn test_doc_template_engine_flagship_links_in_html_api_and_ask() {
     assert!(ask_ctx.contains("doc-template-engine"));
     assert!(ask_ctx.contains("https://lugata.github.io/doc-template-engine-demo/"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_seo_root_origin_crawlability_jsonld_sitemap_robots_and_antislop() {
+    use portfolio_api::layouts::seo::public_origin_from_site_url;
+    use portfolio_api::models::copy::sanitize_google_site_verification;
+
+    assert_eq!(
+        sanitize_google_site_verification("  AbC_123-xyz  ").as_deref(),
+        Some("AbC_123-xyz")
+    );
+    for bad in [
+        "",
+        "bad token",
+        "<script>",
+        "a\"b",
+        "x".repeat(200).as_str(),
+    ] {
+        assert!(
+            sanitize_google_site_verification(bad).is_none(),
+            "Must reject invalid GSC token: {bad}"
+        );
+    }
+    assert_eq!(
+        public_origin_from_site_url("https://lugata.github.io/portofolio"),
+        "https://lugata.github.io"
+    );
+    assert_eq!(
+        public_origin_from_site_url("https://lugata.github.io/"),
+        "https://lugata.github.io"
+    );
+
+    let mut cfg = Config::load();
+    cfg.google_site_verification = "gsc_test_token_123".to_string();
+    let app =
+        routes::router(AppState::in_memory(cfg), proa::BasePath::new("").unwrap()).expect("router");
+
+    let home = body_text(send(&app, req_get("/")).await).await;
+    let projects = body_text(send(&app, req_get("/projects")).await).await;
+    let sitemap = body_text(send(&app, req_get("/sitemap.xml")).await).await;
+    let robots = body_text(send(&app, req_get("/robots.txt")).await).await;
+    let index_md = body_text(send(&app, req_get("/index.md")).await).await;
+    let llms_txt = body_text(send(&app, req_get("/llms.txt")).await).await;
+    let llms_full = body_text(send(&app, req_get("/llms-full.txt")).await).await;
+    let ask_ctx = body_text(send(&app, req_get("/api/ask/context")).await).await;
+
+    // 1. Root origin, titles, meta, GSC verification, favicons, and zero em dashes
+    assert!(home.contains(r#"<html lang="en""#));
+    assert!(
+        home.contains("<title>Dauw Bastha Fiastat Lugata (Lugata) | Fullstack Developer</title>")
+    );
+    assert!(home.contains(r#"<link rel="canonical" href="https://lugata.github.io/" />"#));
+    assert!(
+        home.contains(r#"<meta name="google-site-verification" content="gsc_test_token_123" />"#)
+    );
+    assert!(home.contains(r#"<meta property="og:locale" content="en_US" />"#));
+    assert!(home.contains(r#"<meta property="og:locale:alternate" content="id_ID" />"#));
+    assert!(home.contains(r#"https://lugata.github.io/assets/images/portrait-og.jpg"#));
+    assert!(home.contains("favicon-48.png"));
+    assert!(home.contains("favicon-192.png"));
+    assert!(home.contains("apple-touch-icon.png"));
+    assert!(home.contains("manifest.webmanifest"));
+    assert!(home.contains(r#"name="theme-color""#));
+    assert!(home.contains("Send message"));
+    assert!(!home.contains("Draft email"));
+    assert!(!home.contains("Add or update LinkedIn certificate links"));
+    assert!(!home.contains("—"), "Home HTML must contain zero em dashes");
+    assert!(
+        !home.contains("&mdash;"),
+        "Home HTML must contain zero &mdash;"
+    );
+    assert!(
+        !projects.contains("—"),
+        "/projects HTML must contain zero em dashes"
+    );
+    assert!(
+        !index_md.contains("—"),
+        "/index.md must contain zero em dashes"
+    );
+    assert!(
+        !llms_txt.contains("—"),
+        "/llms.txt must contain zero em dashes"
+    );
+    assert!(
+        !llms_full.contains("—"),
+        "/llms-full.txt must contain zero em dashes"
+    );
+    assert!(
+        !ask_ctx.contains("—"),
+        "/api/ask/context must contain zero em dashes"
+    );
+
+    // 2. Tall-viewport Googlebot bounds, compact-mobile safety & bot guards
+    assert!(home.contains("@media (min-height: 520px) and (max-height: 1500px)"));
+    assert!(home.contains("@media (max-height: 519px), (min-height: 1501px)"));
+    assert!(home.contains("@media (max-width: 767px) and (max-height: 700px)"));
+    assert!(home.contains(".js [data-hero-meta] { position: static; margin-top: 1.5rem; }"));
+    assert!(home.contains("const isPinnedHero = viewH >= 520 && viewH <= 1500;"));
+    assert!(home.contains("window.innerHeight > 1500"));
+    assert!(home.contains("rootMargin: '0px'"));
+    assert!(home.contains("function isAutomatedBot()"));
+    assert!(home.contains("const isSearchCrawler ="));
+    assert!(home.contains(r#"<span>- <span data-copy="cred.quote_author">"#));
+    assert!(home.contains("Sending message..."));
+    assert!(!home.contains("Mengirim pesan"));
+    assert!(!home.contains("Gagal menyimpan"));
+    assert!(home.contains(r#"data-filter-count="all" class="font-mono text-[10px] opacity-85""#));
+    assert!(
+        home.contains("Dauw Bastha Fiastat Lugata (Dauw Bastha FL / Lugata), Rust, Laravel, Flutter in Pasuruan, Indonesia. ITB Yadika, Google Play Academy, doc-template-engine.")
+    );
+
+    // 3. Verified identity links, E-E-A-T press links, and flagship repos
+    for expected in [
+        "https://www.linkedin.com/in/dauw-bastha-fiastat-lugata-8a1166222/",
+        "https://scholar.google.com/citations?user=Q_4QJ88AAAAJ",
+        "https://developers.google.com/profile/u/lugata_ata",
+        "https://blog.google/intl/id-id/products/cloud/google-play-academy-study-jam-kembali/",
+        "https://radarbromo.jawapos.com/pasuruan/2411180014/itb-yadika-pasuruan-sukses-gelar-wisuda-ke-xxii-sebanyak-199-mahasiswa-diwisuda",
+        "https://github.com/lugata/unblurapp",
+        "https://github.com/lugata/mosiga_user",
+        r#"lang="id""#,
+    ] {
+        assert!(home.contains(expected), "Home HTML missing {expected}");
+    }
+
+    // 4. Clean Person.sameAs (personal profiles only) & distinct /projects schema
+    let same_as_start = home.find(r#""sameAs":["#).expect("sameAs array in JSON-LD");
+    let same_as_end = home[same_as_start..].find(']').unwrap() + same_as_start;
+    let same_as_slice = &home[same_as_start..=same_as_end];
+    assert!(same_as_slice.contains("https://github.com/lugata"));
+    assert!(
+        same_as_slice.contains("https://www.linkedin.com/in/dauw-bastha-fiastat-lugata-8a1166222/")
+    );
+    assert!(same_as_slice.contains("https://scholar.google.com/citations?user=Q_4QJ88AAAAJ"));
+    assert!(same_as_slice.contains("https://developers.google.com/profile/u/lugata_ata"));
+    assert!(!same_as_slice.contains("doi.org"));
+    assert!(!same_as_slice.contains("crates.io"));
+    assert!(!same_as_slice.contains("doc-template-engine"));
+
+    assert!(projects.contains(
+        "<title>Projects | Dauw Bastha Fiastat Lugata (Lugata) - Rust, Flutter, AI</title>"
+    ));
+    assert!(
+        projects.contains(r#"<link rel="canonical" href="https://lugata.github.io/projects/" />"#)
+    );
+    assert!(projects.contains(r#""@type":"BreadcrumbList""#));
+    assert!(projects.contains(r#""@type":"ItemList""#));
+    assert!(!projects.contains(r#""@type":"ScholarlyArticle""#));
+    assert!(projects.contains("<h2 class=\"text-lg font-bold"));
+
+    // 5. No empty <img> tags without src on default homepage/projects
+    for chunk in home.split("<img ").skip(1) {
+        let tag = chunk.split('>').next().unwrap_or("");
+        assert!(
+            tag.contains("src=\""),
+            "Found <img> without src: <img {tag}>"
+        );
+        assert!(
+            tag.contains("width=\""),
+            "Found <img> without width: <img {tag}>"
+        );
+        assert!(
+            tag.contains("height=\""),
+            "Found <img> without height: <img {tag}>"
+        );
+    }
+
+    // 6. Proa native sitemap.xml & robots.txt
+    assert!(sitemap.contains("<loc>https://lugata.github.io/</loc>"));
+    assert!(sitemap.contains("<loc>https://lugata.github.io/projects/</loc>"));
+    assert!(sitemap.contains("<lastmod>"));
+    assert!(!sitemap.contains("/manage"));
+    assert!(!sitemap.contains("/llms.txt"));
+    assert!(!sitemap.contains("/index.md"));
+
+    assert!(robots.contains("Allow: /"));
+    assert!(robots.contains("Disallow: /manage"));
+    assert!(robots.contains("Disallow: /api/"));
+    assert!(robots.contains("Disallow: /portfolio.md"));
+    assert!(robots.contains("Sitemap: https://lugata.github.io/sitemap.xml"));
+
+    // 7. Clean Markdown, llms.txt & ask context
+    assert!(index_md.contains("https://doi.org/10.53567/spirit.v15i1.279"));
+    assert!(index_md.contains("lugata.ata@gmail.com"));
+    assert!(index_md.contains("Dauw Bastha Fiastat Lugata"));
+    assert!(!index_md.contains(r"https\://"));
+    assert!(!index_md.contains(r"lugata\.ata"));
+    assert!(!llms_txt.contains("/api/projects"));
+    assert!(llms_txt.contains("https://developers.google.com/profile/u/lugata_ata"));
+    assert!(!ask_ctx.contains("dapat diganti lewat /manage"));
+    assert!(!ask_ctx.contains("/projects/1"));
+    assert!(ask_ctx.contains("/projects#project-1"));
+
+    // 8. Branded OG image served under 70 KiB
+    let og_res = send(&app, req_get("/assets/images/portrait-og.jpg")).await;
+    assert_eq!(og_res.status(), StatusCode::OK);
+    let og_bytes = body_bytes(og_res).await;
+    assert_eq!(&og_bytes[0..3], &[0xFF, 0xD8, 0xFF]);
+    assert!(
+        og_bytes.len() < 71_680,
+        "portrait-og.jpg must be < 70 KiB, got {} bytes",
+        og_bytes.len()
+    );
+}

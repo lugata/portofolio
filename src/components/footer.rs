@@ -26,7 +26,7 @@ pub fn render_footer_with_copy(copy: &SiteCopy) -> String {
         ("/#skills", "nav.skills", ""),
         ("/projects", "nav.projects", r#" aria-label="Open all projects archive""#),
         ("/#experience", "nav.experience", ""),
-        ("/api/projects", "nav.api", r#" aria-label="Open raw projects JSON API""#),
+        ("/#credentials", "nav.credentials", ""),
         ("/#contact", "nav.contact", ""),
     ]
     .into_iter()
@@ -139,9 +139,9 @@ pub fn render_footer_with_copy(copy: &SiteCopy) -> String {
                 <p class="font-mono text-[10px] uppercase tracking-[0.22em] text-neutral-700 dark:text-neutral-400">
                     00 // Closing Statement
                 </p>
-                <h2 class="text-4xl sm:text-6xl lg:text-[4.75rem] font-bold tracking-[-0.04em] text-neutral-950 dark:text-white leading-[0.95]" data-reveal="line">
+                <p class="text-4xl sm:text-6xl lg:text-[4.75rem] font-bold tracking-[-0.04em] text-neutral-950 dark:text-white leading-[0.95]" data-reveal="line">
                     <span class="reveal-line-inner" data-copy="footer.see_you">{see_you_around}</span>
-                </h2>
+                </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-6 md:justify-end">
@@ -205,7 +205,7 @@ pub fn render_footer_with_copy(copy: &SiteCopy) -> String {
                 <p data-copy="footer.touch_heading" class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-700 dark:text-neutral-400">{touch_heading}</p>
                 <div class="flex flex-col lg:items-end gap-1.5">
                     <a href="mailto:{contact_email}" data-copy-mailto="1" class="text-neutral-950 dark:text-white font-medium hover:underline underline-offset-4 transition-colors no-underline">
-                        <span data-copy="contact.email">{contact_email}</span> <span class="opacity-60">&nearr;</span>
+                        <span data-copy="contact.email">{contact_email}</span> <span aria-hidden="true" class="opacity-75">&nearr;</span>
                     </a>
                     <a href="{wa_href}" target="_blank" rel="noopener noreferrer" data-copy-wa="1" data-copy="contact.whatsapp_label" class="font-mono text-[11px] text-neutral-600 dark:text-neutral-400 hover:underline underline-offset-4 no-underline">
                         {whatsapp_label}
@@ -246,7 +246,7 @@ pub fn render_footer_with_copy(copy: &SiteCopy) -> String {
             data-footer-game
             tabindex="0"
             aria-label="Stack Slash interactive katana-swipe tech mini-game"
-            class="w-full h-[clamp(180px,46svh,340px)] sm:h-[390px] lg:h-[440px] block relative z-10 cursor-crosshair touch-pan-y md:touch-none outline-none"
+            class="w-full h-[clamp(180px,46svh,340px)] sm:h-[390px] lg:h-[440px] block relative z-10 cursor-crosshair touch-pan-y md:touch-none focus-visible:outline-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
         ></canvas>
     </div>
 </footer>

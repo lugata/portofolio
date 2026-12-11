@@ -19,6 +19,11 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
     let (hero_top, hero_bottom) = role_raw.split_once(' ').unwrap_or((role_raw, ""));
     let hero_top = escape_html(hero_top);
     let hero_bottom = escape_html(hero_bottom);
+    let full_name = if profile.full_name.trim().is_empty() {
+        escape_html("Dauw Bastha Fiastat Lugata")
+    } else {
+        escape_html(profile.full_name.trim())
+    };
     let display_name = copy.esc("hero.display_name");
     let period = copy.esc("hero.period");
     let sub_badge = copy.esc("hero.sub_badge");
@@ -58,12 +63,12 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
     let portrait_picture_html = if is_default_portrait {
         // proa-perf-ok: pre-escaped responsive AVIF + WebP hero LCP picture template
         format!(
-            r###"<picture id="hero-portrait-picture" class="{picture_cls}"><source type="image/avif" srcset="/assets/images/portrait-480.avif 480w, /assets/images/portrait-960.avif 960w" sizes="(max-width: 639px) 196px, (max-width: 767px) 214px, 244px"><source type="image/webp" srcset="/assets/images/portrait-480.webp 480w, /assets/images/portrait-960.webp 960w" sizes="(max-width: 639px) 196px, (max-width: 767px) 214px, 244px"><img id="hero-portrait-img" src="/assets/images/portrait-480.webp" srcset="/assets/images/portrait-480.webp 480w, /assets/images/portrait-960.webp 960w" sizes="(max-width: 639px) 196px, (max-width: 767px) 214px, 244px" width="480" height="600" fetchpriority="high" decoding="async" alt="{display_name}" class="{img_cls}"></picture>"###
+            r###"<picture id="hero-portrait-picture" class="{picture_cls}"><source type="image/avif" srcset="/assets/images/portrait-480.avif 480w, /assets/images/portrait-960.avif 960w" sizes="(max-width: 639px) 196px, (max-width: 767px) 214px, 244px"><source type="image/webp" srcset="/assets/images/portrait-480.webp 480w, /assets/images/portrait-960.webp 960w" sizes="(max-width: 639px) 196px, (max-width: 767px) 214px, 244px"><img id="hero-portrait-img" src="/assets/images/portrait-480.webp" srcset="/assets/images/portrait-480.webp 480w, /assets/images/portrait-960.webp 960w" sizes="(max-width: 639px) 196px, (max-width: 767px) 214px, 244px" width="480" height="600" fetchpriority="high" decoding="async" alt="Portrait of {full_name} ({display_name}) - Fullstack Developer" class="{img_cls}"></picture>"###
         )
     } else {
         // proa-perf-ok: pre-escaped custom hero portrait picture template
         format!(
-            r###"<picture id="hero-portrait-picture" class="{picture_cls}"><img id="hero-portrait-img" src="{avatar_url}" width="480" height="600" fetchpriority="high" decoding="async" alt="{display_name}" class="{img_cls}"></picture>"###
+            r###"<picture id="hero-portrait-picture" class="{picture_cls}"><img id="hero-portrait-img" src="{avatar_url}" width="480" height="600" fetchpriority="high" decoding="async" alt="Portrait of {full_name} ({display_name}) - Fullstack Developer" class="{img_cls}"></picture>"###
         )
     };
     let svg_cls = if is_svg_mode {
@@ -72,7 +77,7 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
         "hidden w-full h-full block"
     };
     let back_img_html = if profile.avatar_back_url.trim().is_empty() {
-        r###"<img id="hero-portrait-back-img" width="480" height="600" loading="lazy" decoding="async" alt="" class="hidden absolute inset-0 w-full h-full object-cover opacity-35">"###.to_string()
+        String::new()
     } else {
         // proa-perf-ok: pre-escaped back portrait image tag
         format!(
@@ -88,9 +93,14 @@ pub fn render_with_state(profile: &ProfileConfig, copy: &SiteCopy) -> String {
 
             <div data-hero-sticky class="w-full max-w-[1120px] mx-auto px-5 sm:px-8 pt-24 pb-16 flex flex-col justify-center overflow-x-clip">
                 <div data-hero-title class="z-10 text-center will-change-transform">
-                    <h1 class="text-[clamp(1.75rem,min(8.5vw,9.5vh),5.4rem)] font-black tracking-[-0.045em] leading-[0.92] text-neutral-950 dark:text-white uppercase select-none">
-                        <span class="block">&lt; <span data-copy-hero-top="hero.role_tag">{hero_top}</span></span>
-                        <span class="block"><span data-copy-hero-bottom="hero.role_tag">{hero_bottom}</span> /&gt;</span>
+                    <h1 class="select-none">
+                        <span class="block font-mono text-[11px] sm:text-xs font-medium tracking-[0.16em] uppercase text-neutral-700 dark:text-neutral-300 mb-2 sm:mb-2.5">
+                            {full_name} <span aria-hidden="true" class="opacity-70">/</span> Pasuruan, ID
+                        </span>
+                        <span class="block text-[clamp(1.75rem,min(8.5vw,9.5vh),5.4rem)] font-black tracking-[-0.045em] leading-[0.92] text-neutral-950 dark:text-white uppercase">
+                            <span class="block">&lt; <span data-copy-hero-top="hero.role_tag">{hero_top}</span></span>
+                            <span class="block"><span data-copy-hero-bottom="hero.role_tag">{hero_bottom}</span> /&gt;</span>
+                        </span>
                     </h1>
                 </div>
 

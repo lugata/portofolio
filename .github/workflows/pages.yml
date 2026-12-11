@@ -47,19 +47,27 @@ jobs:
       - name: Export static site
         env:
           PAGES_BASE_PATH: ${{ vars.PAGES_BASE_PATH }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
           GA_MEASUREMENT_ID: ${{ vars.GA_MEASUREMENT_ID }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
-          BASE_PATH="${PAGES_BASE_PATH:-/portofolio}"
-          if [ "$BASE_PATH" = "/" ]; then
+          RAW_BASE_PATH="${PAGES_BASE_PATH:-/}"
+          BASE_PATH="${RAW_BASE_PATH%/}"
+          if [ -z "$BASE_PATH" ] || [ "$BASE_PATH" = "/" ]; then
             BASE_PATH=""
+          elif [[ "$BASE_PATH" != /* ]]; then
+            BASE_PATH="/$BASE_PATH"
           fi
+          RESOLVED_SITE_URL="${SITE_URL:-https://lugata.github.io${BASE_PATH}}"
 
           PROA_HOST=127.0.0.1 \
           PORT=3000 \
           PROA_BASE_PATH="$BASE_PATH" \
+          SITE_URL="$RESOLVED_SITE_URL" \
+          GOOGLE_SITE_VERIFICATION="${GOOGLE_SITE_VERIFICATION:-}" \
           DB_HOST=127.0.0.1 \
           DB_PORT=1 \
           APP_ENV=production \
@@ -83,15 +91,27 @@ jobs:
           python3 .github/scripts/export_static.py \
             --base-url http://127.0.0.1:3000 \
             --base-path "$BASE_PATH" \
+            --site-url "$RESOLVED_SITE_URL" \
             --supabase-url "${SUPABASE_URL:-}" \
             --supabase-anon-key "${SUPABASE_ANON_KEY:-}" \
             --out dist
 
           for f in \
             dist/index.html \
+            dist/404.html \
             dist/projects/index.html \
             dist/manage/index.html \
+            dist/robots.txt \
+            dist/sitemap.xml \
+            dist/index.md \
+            dist/llms.txt \
+            dist/llms-full.txt \
             dist/static/styles.css \
+            dist/static/favicon.svg \
+            dist/static/favicon-48.png \
+            dist/static/favicon-192.png \
+            dist/static/apple-touch-icon.png \
+            dist/static/manifest.webmanifest \
             dist/static/supabase-bridge.js \
             dist/static/wasm/lugata_llm_bg.wasm \
             dist/assets/motion-app.js \
@@ -103,6 +123,7 @@ jobs:
             dist/assets/images/portrait-960.webp \
             dist/assets/images/portrait-480.avif \
             dist/assets/images/portrait-960.avif \
+            dist/assets/images/portrait-og.jpg \
             dist/api/ask/context \
             dist/api/projects/1; do
             if [ ! -s "$f" ]; then

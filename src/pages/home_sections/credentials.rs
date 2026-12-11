@@ -2,6 +2,7 @@
 // Academic publication (DOI 10.53567/spirit.v15i1.279), official Google Play Academy quote,
 // and verifiable certificates/awards panel with HTTPS credential verification links.
 
+use crate::layouts::seo::{GOOGLE_DEV_PROFILE_URL, PRESS_GOOGLE_BLOG_URL, PRESS_RADAR_BROMO_URL};
 use crate::models::{escape_html, SiteCopy};
 
 fn render_cert_card(idx: usize, copy: &SiteCopy) -> Option<String> {
@@ -79,7 +80,7 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
             let href = escape_html(&u);
             // proa-perf-ok: pre-escaped static linkedin anchor
             format!(
-                r###"<a href="{href}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-full border border-black/15 dark:border-white/15 text-xs font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-950 hover:text-white dark:hover:bg-white dark:hover:text-neutral-950 transition-colors no-underline">LinkedIn &nearr;</a>"###
+                r###"<a href="{href}" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn profile" class="px-3.5 py-1.5 rounded-full border border-black/15 dark:border-white/15 text-xs font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-950 hover:text-white dark:hover:bg-white dark:hover:text-neutral-950 transition-colors no-underline">LinkedIn <span aria-hidden="true">&nearr;</span></a>"###
             )
         })
         .unwrap_or_default();
@@ -115,6 +116,7 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
                 <div class="flex flex-wrap items-center gap-2 shrink-0">
                     {scholar_link}
                     {linkedin_link}
+                    <a href="{GOOGLE_DEV_PROFILE_URL}" target="_blank" rel="noopener noreferrer" aria-label="Google Developers profile" class="px-3.5 py-1.5 rounded-full border border-black/15 dark:border-white/15 text-xs font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-950 hover:text-white dark:hover:bg-white dark:hover:text-neutral-950 transition-colors no-underline">Google Developers <span aria-hidden="true">&nearr;</span></a>
                 </div>
             </div>
 
@@ -122,7 +124,7 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
                 <article data-reveal="up" style="--delay: 40ms" class="lg:col-span-7 rounded-2xl border border-black/10 dark:border-white/12 bg-white dark:bg-[#111114] p-6 sm:p-7 flex flex-col justify-between gap-5">
                     <div class="space-y-3">
                         <p data-copy="cred.paper_badge" class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-600 dark:text-neutral-400">{paper_badge}</p>
-                        <h3 data-copy-lines="cred.paper_title" class="text-lg sm:text-xl font-bold tracking-[-0.025em] text-neutral-950 dark:text-white leading-snug">{paper_title}</h3>
+                        <h3 lang="id" data-copy-lines="cred.paper_title" class="text-lg sm:text-xl font-bold tracking-[-0.025em] text-neutral-950 dark:text-white leading-snug">{paper_title}</h3>
                         <p data-copy="cred.paper_authors" class="text-xs font-medium text-neutral-700 dark:text-neutral-300">{paper_authors}</p>
                         <p data-copy-lines="cred.paper_summary" class="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">{paper_summary}</p>
                     </div>
@@ -132,15 +134,16 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
                     </div>
                 </article>
 
-                <blockquote data-reveal="up" style="--delay: 90ms" class="lg:col-span-5 rounded-2xl border border-black/10 dark:border-white/12 bg-white dark:bg-[#111114] p-6 sm:p-7 flex flex-col justify-between gap-5 m-0">
+                <blockquote lang="id" data-reveal="up" style="--delay: 90ms" class="lg:col-span-5 rounded-2xl border border-black/10 dark:border-white/12 bg-white dark:bg-[#111114] p-6 sm:p-7 flex flex-col justify-between gap-5 m-0">
                     <div class="space-y-3">
-                        <p data-copy="cred.quote_source" class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-600 dark:text-neutral-400">{quote_source}</p>
+                        <p lang="en" data-copy="cred.quote_source" class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-600 dark:text-neutral-400">{quote_source}</p>
                         <p data-copy-lines="cred.quote_text" class="text-sm sm:text-[15px] italic text-neutral-900 dark:text-neutral-100 leading-relaxed">
                             &ldquo;{quote_text}&rdquo;
                         </p>
                     </div>
-                    <footer data-copy="cred.quote_author" class="pt-4 border-t border-black/10 dark:border-white/10 text-xs font-medium text-neutral-700 dark:text-neutral-300">
-                        &mdash; {quote_author}
+                    <footer class="pt-4 border-t border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-neutral-700 dark:text-neutral-300">
+                        <span>- <span data-copy="cred.quote_author">{quote_author}</span></span>
+                        <a lang="en" href="{PRESS_GOOGLE_BLOG_URL}" target="_blank" rel="noopener noreferrer" class="font-mono text-[11px] underline underline-offset-4 hover:text-neutral-950 dark:hover:text-white">Google Blog <span aria-hidden="true">&nearr;</span></a>
                     </footer>
                 </blockquote>
             </div>
@@ -149,9 +152,16 @@ pub fn render_with_copy(copy: &SiteCopy) -> String {
                 {cert_cards}
             </div>
 
-            <p class="mt-4 text-[11px] font-mono text-neutral-600 dark:text-neutral-400">
-                Add or update LinkedIn certificate links &amp; credential IDs anytime in <a href="/manage" class="underline hover:text-neutral-950 dark:hover:text-white">/manage</a> &rarr; Texts &amp; Menu Tabs &rarr; Research &amp; Certificates.
-            </p>
+            <div data-reveal="up" style="--delay: 140ms" class="mt-6 rounded-2xl border border-black/10 dark:border-white/12 bg-white dark:bg-[#111114] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="space-y-1">
+                    <p class="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-600 dark:text-neutral-400">Public Press &amp; Academic Recognition</p>
+                    <p class="text-xs text-neutral-700 dark:text-neutral-300">Verified articles featuring Dauw Bastha Fiastat Lugata (Wisudawan Terbaik ITB Yadika Pasuruan &amp; Google Play Academy Alumni).</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <a href="{PRESS_GOOGLE_BLOG_URL}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-black/15 dark:border-white/15 text-[11px] font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-950 hover:text-white dark:hover:bg-white dark:hover:text-neutral-950 transition-colors no-underline">Google Indonesia Blog <span aria-hidden="true">&nearr;</span></a>
+                    <a href="{PRESS_RADAR_BROMO_URL}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-black/15 dark:border-white/15 text-[11px] font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-950 hover:text-white dark:hover:bg-white dark:hover:text-neutral-950 transition-colors no-underline">Radar Bromo (Jawa Pos) <span aria-hidden="true">&nearr;</span></a>
+                </div>
+            </div>
         </section>
         "###
     )

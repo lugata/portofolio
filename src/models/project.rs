@@ -25,6 +25,12 @@ pub fn project_links(title: &str) -> &'static [(&'static str, &'static str)] {
             ("docs.rs", "https://docs.rs/doc-template-engine"),
             ("GitHub", "https://github.com/lugata/doc-template-engine"),
         ]
+    } else if title.eq_ignore_ascii_case("Bening App") {
+        &[("GitHub", "https://github.com/lugata/unblurapp")]
+    } else if title.eq_ignore_ascii_case("Mosiga App") {
+        &[("GitHub", "https://github.com/lugata/mosiga_user")]
+    } else if title.eq_ignore_ascii_case("Anti NSFW AI") {
+        &[("Live App", "https://contentguardian-ai.web.app/")]
     } else {
         &[]
     }

@@ -25,21 +25,29 @@ impl<L: DataLoader> WebRenderSync<L> for ProjectsPage {
     }
 }
 
+const PROJECTS_PAGE_TITLE: &str =
+    "Projects | Dauw Bastha Fiastat Lugata (Lugata) - Rust, Flutter, AI";
+const PROJECTS_PAGE_DESC: &str = "Software projects by Dauw Bastha Fiastat Lugata (Lugata): Rust (Proa, Loco, Axum, doc-template-engine), Laravel, Flutter mobile apps, and AI vision systems.";
+
 pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
     let projects = state.projects.find_all();
     let images = state.projects.all_images();
     let texts = state.studio.snapshot().texts;
     let (ga_id, _) = state.effective_ga_id(&texts);
+    let gsc = (!state.config.google_site_verification.is_empty())
+        .then(|| state.config.google_site_verification.clone());
     let body_html = project_list_body_with_state(&projects, &images, &texts);
     RouteResponse::ssr_async(
         RootDocument::new(
-            "Projects",
+            PROJECTS_PAGE_TITLE,
             texts,
             proa::to_async(ProjectsPage { body_html }),
         )
+        .with_projects(projects)
         .with_ga_measurement_id(ga_id)
+        .with_google_site_verification(gsc)
         .with_canonical_path(Some("/projects"))
-        .with_description("Explore production software projects by Dauw Bastha FL spanning Rust (Proa, Loco, Axum), Laravel, Flutter mobile apps, and AI vision systems."),
+        .with_description(PROJECTS_PAGE_DESC),
     )
 }
 
@@ -103,7 +111,7 @@ pub fn domain_filter_bar_with_copy(projects: &[Project], copy: &SiteCopy) -> Str
             };
             // proa-perf-ok: pre-escaped static filter button template
             format!(
-                r###"<button type="button" data-filter-btn="{slug}" onclick="filterProjects('{slug}')" aria-pressed="{active}" class="{cls}"><span data-copy="{copy_key}">{label}</span> <span class="font-mono text-[10px] opacity-65">{count}</span></button>"###
+                r###"<button type="button" data-filter-btn="{slug}" onclick="filterProjects('{slug}')" aria-pressed="{active}" class="{cls}"><span data-copy="{copy_key}">{label}</span> <span data-filter-count="{slug}" class="font-mono text-[10px] opacity-85">{count}</span></button>"###
             )
         })
         .collect();
@@ -127,6 +135,7 @@ fn render_project_links(title: &str) -> String {
     if links.is_empty() {
         return String::new();
     }
+    let safe_title = escape_html(title);
     let anchors: String = links
         .iter()
         .enumerate()
@@ -136,11 +145,11 @@ fn render_project_links(title: &str) -> String {
             } else {
                 "inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-black/15 dark:border-white/15 text-[11px] font-mono text-neutral-700 dark:text-neutral-300 hover:border-black/40 dark:hover:border-white/40 transition-colors no-underline"
             };
+            let safe_label = escape_html(label);
             // proa-perf-ok: pre-escaped static project external link anchor
             format!(
-                r###"<a href="{href}" target="_blank" rel="noopener noreferrer" data-project-link="{idx}" class="{cls}">{label} <span aria-hidden="true">&nearr;</span></a>"###,
+                r###"<a href="{href}" target="_blank" rel="noopener noreferrer" data-project-link="{idx}" aria-label="{safe_label} - {safe_title}" class="{cls}">{safe_label} <span aria-hidden="true">&nearr;</span></a>"###,
                 href = escape_html(url),
-                label = escape_html(label),
             )
         })
         .collect();
@@ -153,6 +162,15 @@ pub fn project_card_component_with_state(
     image_url: Option<&str>,
     copy: &SiteCopy,
 ) -> String {
+    project_card_component_with_heading(project, image_url, copy, "h3")
+}
+
+pub fn project_card_component_with_heading(
+    project: &Project,
+    image_url: Option<&str>,
+    copy: &SiteCopy,
+    heading_tag: &str,
+) -> String {
     let title = escape_html(&project.title);
     let description = escape_html(&project.description);
     let domain = ProjectDomain::from_project(project);
@@ -161,17 +179,22 @@ pub fn project_card_component_with_state(
     let motif = domain.motif_svg();
     let delay_ms = (project.id.saturating_sub(1) % 4) * 75;
     let raw_img = image_url.unwrap_or("").trim();
-    let img_src_attr = if raw_img.is_empty() {
+    let media_html = if raw_img.is_empty() {
         String::new()
     } else {
-        // proa-perf-ok: pre-escaped optional project card image src attribute
-        format!(r#" src="{}""#, escape_html(raw_img))
+        // proa-perf-ok: pre-escaped project card image tag with explicit dimensions
+        format!(
+            r###"<img data-project-img="{id}" src="{src}" width="640" height="360" alt="{title}" loading="lazy" decoding="async" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]">"###,
+            id = project.id,
+            src = escape_html(raw_img),
+        )
     };
     let media_wrap_cls = if raw_img.is_empty() {
         "hidden"
     } else {
         "block"
     };
+    let h_tag = if heading_tag == "h2" { "h2" } else { "h3" };
 
     let blueprint_stack = if project.tech_stack.is_empty() {
         "SYSTEMS".to_string()
@@ -206,7 +229,7 @@ pub fn project_card_component_with_state(
             <div class="relative z-10 flex items-end justify-between pr-2">
                 <div class="h-7 px-3.5 rounded-t-xl bg-[#e3e3df] dark:bg-[#19191d] border-t border-l border-r border-black/10 dark:border-white/10 flex items-center gap-2 text-[11px] font-mono text-neutral-600 dark:text-neutral-400">
                     <span>CASE #{id:02}</span>
-                    <span class="opacity-40">/</span>
+                    <span aria-hidden="true" class="opacity-65">/</span>
                     <span>{domain_label}</span>
                 </div>
             </div>
@@ -231,12 +254,12 @@ pub fn project_card_component_with_state(
                 <div class="relative z-10 rounded-b-2xl rounded-t-xl bg-[#f4f4f1] dark:bg-[#111114] border-t border-black/10 dark:border-white/15 p-5 sm:p-6 min-h-[164px] flex flex-col justify-between transition-colors duration-300">
                     <div>
                         <div data-project-media-wrap="{id}" class="{media_wrap_cls} mb-3.5 rounded-xl overflow-hidden border border-black/10 dark:border-white/10 bg-black/[0.03] dark:bg-white/[0.04] aspect-[16/9]">
-                            <img data-project-img="{id}"{img_src_attr} alt="{title}" loading="lazy" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]">
+                            {media_html}
                         </div>
                         <div class="flex items-start justify-between gap-4 mb-2">
-                            <h3 class="text-lg font-bold tracking-[-0.02em] text-neutral-950 dark:text-white leading-snug break-words">
+                            <{h_tag} class="text-lg font-bold tracking-[-0.02em] text-neutral-950 dark:text-white leading-snug break-words">
                                 {title}
-                            </h3>
+                            </{h_tag}>
                             <a
                                 href="/projects#project-{id}"
                                 data-inline-inspect="1"
@@ -257,7 +280,7 @@ pub fn project_card_component_with_state(
                     </div>
 
                     <div class="flex items-center justify-between pt-4 mt-5 border-t border-black/10 dark:border-white/10 text-xs">
-                        <a href="/api/projects/{id}" class="text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white font-mono transition-colors no-underline">
+                        <a href="/api/projects/{id}" rel="nofollow" class="text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white font-mono transition-colors no-underline">
                             /api/projects/{id}
                         </a>
                         <a
@@ -276,7 +299,7 @@ pub fn project_card_component_with_state(
                     <div id="project-spec-{id}" class="hidden mt-4 pt-3.5 border-t border-black/10 dark:border-white/10 select-text">
                         <div class="flex items-center justify-between gap-2 text-[11px] font-mono text-neutral-500 dark:text-neutral-400 mb-2">
                             <span class="truncate">LIVE PAYLOAD // GET /api/projects/{id}</span>
-                            <a href="/api/projects/{id}" class="shrink-0 whitespace-nowrap underline underline-offset-2 hover:text-neutral-950 dark:hover:text-white">Raw JSON &nearr;</a>
+                            <a href="/api/projects/{id}" rel="nofollow" class="shrink-0 whitespace-nowrap underline underline-offset-2 hover:text-neutral-950 dark:hover:text-white">Raw JSON &nearr;</a>
                         </div>
                         <pre id="project-spec-json-{id}" class="text-[11px] font-mono leading-relaxed p-3 rounded-xl bg-black/[0.04] dark:bg-white/[0.05] text-neutral-800 dark:text-neutral-200 overflow-x-auto whitespace-pre-wrap break-words">Loading live spec...</pre>
                     </div>
@@ -309,16 +332,20 @@ pub fn project_archive_row_with_state(
     let domain_label = domain.label();
     let delay_ms = (project.id.saturating_sub(1) % 5) * 45;
     let raw_img = image_url.unwrap_or("").trim();
-    let img_src_attr = if raw_img.is_empty() {
+    let thumb_html = if raw_img.is_empty() {
         String::new()
     } else {
-        // proa-perf-ok: pre-escaped optional project row image src attribute
-        format!(r#" src="{}""#, escape_html(raw_img))
+        // proa-perf-ok: pre-escaped project row thumbnail image tag with explicit dimensions
+        format!(
+            r###"<img data-project-img="{id}" src="{src}" width="40" height="40" alt="{title}" loading="lazy" decoding="async" class="block w-10 h-10 rounded-lg object-cover border border-black/10 dark:border-white/10 shrink-0">"###,
+            id = project.id,
+            src = escape_html(raw_img),
+        )
     };
-    let thumb_cls = if raw_img.is_empty() {
-        "hidden"
+    let thumb_slot_cls = if raw_img.is_empty() {
+        "hidden shrink-0"
     } else {
-        "block"
+        "block shrink-0"
     };
 
     let tags: String = project
@@ -342,10 +369,10 @@ pub fn project_archive_row_with_state(
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="min-w-0 flex items-center gap-3.5">
                     <span class="font-mono text-[11px] text-neutral-400 dark:text-neutral-500 shrink-0">{id:02}</span>
-                    <img data-project-img="{id}"{img_src_attr} alt="{title}" loading="lazy" class="{thumb_cls} w-10 h-10 rounded-lg object-cover border border-black/10 dark:border-white/10 shrink-0">
+                    <span data-project-thumb-slot="{id}" class="{thumb_slot_cls}">{thumb_html}</span>
                     <div class="min-w-0">
                         <div class="flex items-center gap-2.5 flex-wrap">
-                            <h3 class="text-base font-bold tracking-[-0.02em] text-neutral-950 dark:text-white leading-snug">{title}</h3>
+                            <h4 class="text-base font-bold tracking-[-0.02em] text-neutral-950 dark:text-white leading-snug">{title}</h4>
                             <span class="text-[10px] font-mono text-neutral-500 dark:text-neutral-400">{domain_label}</span>
                         </div>
                         <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-0.5 leading-relaxed">{description}</p>
@@ -371,7 +398,7 @@ pub fn project_archive_row_with_state(
             <div id="project-spec-{id}" class="hidden mt-3.5 pl-0 sm:pl-7 select-text">
                 <div class="flex items-center justify-between text-[11px] font-mono text-neutral-500 dark:text-neutral-400 mb-1.5">
                     <span>GET /api/projects/{id}</span>
-                    <a href="/api/projects/{id}" class="underline underline-offset-2 hover:text-neutral-950 dark:hover:text-white">Raw JSON &nearr;</a>
+                    <a href="/api/projects/{id}" rel="nofollow" class="underline underline-offset-2 hover:text-neutral-950 dark:hover:text-white">Raw JSON &nearr;</a>
                 </div>
                 <pre id="project-spec-json-{id}" class="text-[11px] font-mono leading-relaxed p-3 rounded-xl bg-black/[0.04] dark:bg-white/[0.05] text-neutral-800 dark:text-neutral-200 overflow-x-auto whitespace-pre-wrap break-words">Loading live spec...</pre>
             </div>
@@ -424,7 +451,12 @@ pub fn project_list_body_with_state(
         projects
             .iter()
             .map(|p| {
-                project_card_component_with_state(p, images.get(&p.id).map(String::as_str), copy)
+                project_card_component_with_heading(
+                    p,
+                    images.get(&p.id).map(String::as_str),
+                    copy,
+                    "h2",
+                )
             })
             .collect::<Vec<String>>()
             .join("")
@@ -448,7 +480,7 @@ pub fn project_list_body_with_state(
                         </span>
                     </h1>
                     <p class="text-neutral-600 dark:text-neutral-400 text-sm mt-3 leading-relaxed">
-                        {total}
+                        <span data-projects-total="">{total}</span>
                         " "
                         <span data-copy="projects.catalog_subtitle">{catalog_subtitle}</span>
                     </p>

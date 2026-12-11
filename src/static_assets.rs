@@ -12,6 +12,7 @@ const DEFAULT_PORTRAIT_480_WEBP: &[u8] = include_bytes!("assets/portrait-480.web
 const DEFAULT_PORTRAIT_960_WEBP: &[u8] = include_bytes!("assets/portrait-960.webp");
 const DEFAULT_PORTRAIT_480_AVIF: &[u8] = include_bytes!("assets/portrait-480.avif");
 const DEFAULT_PORTRAIT_960_AVIF: &[u8] = include_bytes!("assets/portrait-960.avif");
+const DEFAULT_PORTRAIT_OG_JPG: &[u8] = include_bytes!("assets/portrait-og.jpg");
 const BENCH_SVG: &[u8] = include_bytes!("pages/home_sections/bench.svg");
 const FAVICON_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0a0a0c"/><text x="16" y="22" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="17" font-weight="800">L.</text></svg>"##;
 pub const IMAGES_DIR: &str = "storage/public/images";
@@ -81,6 +82,7 @@ pub async fn image_asset(Path(file): Path<String>) -> Response {
         "portrait-960.webp" => Some(("image/webp", DEFAULT_PORTRAIT_960_WEBP)),
         "portrait-480.avif" => Some(("image/avif", DEFAULT_PORTRAIT_480_AVIF)),
         "portrait-960.avif" => Some(("image/avif", DEFAULT_PORTRAIT_960_AVIF)),
+        "portrait-og.jpg" => Some(("image/jpeg", DEFAULT_PORTRAIT_OG_JPG)),
         "favicon.svg" => Some(("image/svg+xml", FAVICON_SVG)),
         _ => None,
     } {

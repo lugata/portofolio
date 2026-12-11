@@ -115,7 +115,7 @@ pub const COPY_SPECS: &[CopySpec] = &[
     CopySpec { key: "brand.app_title", group: "hero", label: "Navbar / Page Brand", default: "lugata", multiline: false },
     CopySpec { key: "brand.name", group: "hero", label: "Display Wordmark", default: "lugata.", multiline: false },
     CopySpec { key: "hero.role_tag", group: "hero", label: "Hero Big Title (2 words)", default: "FULLSTACK DEVELOPER", multiline: false },
-    CopySpec { key: "hero.period", group: "hero", label: "Hero Period", default: "2018 — 2026", multiline: false },
+    CopySpec { key: "hero.period", group: "hero", label: "Hero Period", default: "2018 - 2026", multiline: false },
     CopySpec { key: "hero.sub_badge", group: "hero", label: "Hero Sub Badge", default: "{ RUST (PROA - LOCO - AXUM) - LARAVEL - FLUTTER }", multiline: false },
     CopySpec { key: "hero.scroll_cue", group: "hero", label: "Hero Scroll Cue", default: "Scroll", multiline: false },
     CopySpec { key: "hero.eyebrow", group: "hero", label: "About Role Eyebrow", default: "Fullstack Developer", multiline: false },
@@ -125,7 +125,7 @@ pub const COPY_SPECS: &[CopySpec] = &[
     CopySpec { key: "hero.campus", group: "hero", label: "Education / Affiliation", default: "ITB Yadika Pasuruan - Fakultas Teknologi Informasi", multiline: false },
     CopySpec { key: "hero.portrait_badge", group: "hero", label: "Portrait Corner Badge", default: "LUGATA // FULLSTACK", multiline: false },
     CopySpec { key: "hero.back_subtitle", group: "hero", label: "3D Back Card Subtitle", default: "Rust - Laravel - Flutter", multiline: false },
-    CopySpec { key: "hero.bio", group: "hero", label: "About Bio Paragraph", default: "Fullstack Developer & Published Researcher — Rust (Proa, Loco, Axum), Laravel, Flutter. Google Play Academy Study Jams Alumni & Gemini API Competition Builder.", multiline: true },
+    CopySpec { key: "hero.bio", group: "hero", label: "About Bio Paragraph", default: "Fullstack Developer & Published Researcher in Pasuruan, Jawa Timur, Indonesia. Builds with Rust (Proa, Loco, Axum), Laravel, and Flutter. Wisudawan Terbaik ITB Yadika Pasuruan, Google Play Academy Study Jams Alumni & Gemini API Competition Builder.", multiline: true },
     CopySpec { key: "hero.cta_projects", group: "hero", label: "Hero CTA 1", default: "Projects", multiline: false },
     CopySpec { key: "hero.cta_systems", group: "hero", label: "Hero CTA 2", default: "Core Stack", multiline: false },
     CopySpec { key: "hero.cta_catalog", group: "hero", label: "Hero CTA 3", default: "All Work", multiline: false },
@@ -201,8 +201,8 @@ pub const COPY_SPECS: &[CopySpec] = &[
 
     // --- RESEARCH & CERTIFICATES ---
     CopySpec { key: "social.github_url", group: "credentials", label: "GitHub Profile URL", default: "https://github.com/lugata", multiline: false },
-    CopySpec { key: "social.linkedin_url", group: "credentials", label: "LinkedIn Profile URL", default: "https://www.linkedin.com", multiline: false },
-    CopySpec { key: "social.scholar_url", group: "credentials", label: "Google Scholar Search URL", default: "https://scholar.google.com/scholar?q=%22Dauw+Bastha+Fiastat+Lugata%22", multiline: false },
+    CopySpec { key: "social.linkedin_url", group: "credentials", label: "LinkedIn Profile URL", default: "https://www.linkedin.com/in/dauw-bastha-fiastat-lugata-8a1166222/", multiline: false },
+    CopySpec { key: "social.scholar_url", group: "credentials", label: "Google Scholar Profile URL", default: "https://scholar.google.com/citations?user=Q_4QJ88AAAAJ", multiline: false },
     CopySpec { key: "cred.heading", group: "credentials", label: "Credentials Heading", default: "Research &\nCredentials.", multiline: true },
     CopySpec { key: "cred.subtitle", group: "credentials", label: "Credentials Subtitle", default: "Peer-reviewed publication, official Google Play Academy recognition & verifiable certificates.", multiline: false },
     CopySpec { key: "cred.paper_badge", group: "credentials", label: "Research Journal Badge", default: "Journal SPIRIT - Vol. 15 No. 1 - 2023", multiline: false },
@@ -253,14 +253,14 @@ pub const COPY_SPECS: &[CopySpec] = &[
     CopySpec { key: "contact.ph_email", group: "contact_footer", label: "Form Placeholder: Email", default: "you@company.com", multiline: false },
     CopySpec { key: "contact.label_msg", group: "contact_footer", label: "Form Label: Message", default: "Message", multiline: false },
     CopySpec { key: "contact.ph_msg", group: "contact_footer", label: "Form Placeholder: Message", default: "Brief note...", multiline: false },
-    CopySpec { key: "contact.submit_btn", group: "contact_footer", label: "Contact Submit Button", default: "Draft email", multiline: false },
+    CopySpec { key: "contact.submit_btn", group: "contact_footer", label: "Contact Submit Button", default: "Send message", multiline: false },
     CopySpec { key: "ask.toggle_label", group: "contact_footer", label: "Ask Widget Button", default: "Ask lugata.", multiline: false },
     CopySpec { key: "ask.drawer_title", group: "contact_footer", label: "Ask Drawer Header", default: "lugata. Quick Info", multiline: false },
     CopySpec { key: "ask.prompt", group: "contact_footer", label: "Ask Intro Prompt", default: "Pick a topic or ask briefly.", multiline: false },
     CopySpec { key: "ask.input_ph", group: "contact_footer", label: "Ask Input Placeholder", default: "Ask about tech stack...", multiline: false },
     CopySpec { key: "ask.ans_banking", group: "contact_footer", label: "Ask Answer: Rust", default: "Fullstack Rust development using Proa (SSR), Loco, and Axum with Tokio and PostgreSQL (SQLx).", multiline: true },
     CopySpec { key: "ask.ans_doc", group: "contact_footer", label: "Ask Answer: Laravel", default: "Fullstack web development with Laravel, PHP, REST APIs, and relational databases (PostgreSQL & MySQL).", multiline: true },
-    CopySpec { key: "ask.ans_projects", group: "contact_footer", label: "Ask Answer: Projects", default: "Fullstack portfolio built across Rust (Proa, Loco, Axum), Laravel, and Flutter — inspect live entries in the Projects catalog.", multiline: true },
+    CopySpec { key: "ask.ans_projects", group: "contact_footer", label: "Ask Answer: Projects", default: "Fullstack portfolio built across Rust (Proa, Loco, Axum), Laravel, and Flutter. Inspect live entries in the Projects catalog.", multiline: true },
     CopySpec { key: "ask.ans_stack", group: "contact_footer", label: "Ask Answer: Stack", default: "Core Stack: Rust (Proa, Loco, Axum), Laravel, Flutter, Tailwind CSS, PostgreSQL, MySQL, Redis.", multiline: true },
     CopySpec { key: "ask.ans_contact", group: "contact_footer", label: "Ask Answer: Contact", default: "Email lugata.ata@gmail.com or WhatsApp 083134831328.", multiline: false },
     CopySpec { key: "footer.tagline", group: "contact_footer", label: "Footer Role Tagline", default: "Fullstack Developer -\nRust (Proa, Loco, Axum), Laravel, Flutter", multiline: true },
@@ -327,6 +327,20 @@ pub fn sanitize_ga_measurement_id(raw: &str) -> Option<String> {
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
     {
         Some(clean)
+    } else {
+        None
+    }
+}
+
+/// Validates optional Google Search Console verification token (ASCII alphanumeric, `-`, `_`, 1..=128 chars).
+pub fn sanitize_google_site_verification(raw: &str) -> Option<String> {
+    let clean = raw.trim();
+    if (1..=128).contains(&clean.len())
+        && clean
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    {
+        Some(clean.to_string())
     } else {
         None
     }

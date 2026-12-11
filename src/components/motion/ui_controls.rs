@@ -91,7 +91,7 @@ pub fn script() -> &'static str {
                 fetch(`/api/projects/${id}`)
                     .then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
                     .then(data => { pre.textContent = JSON.stringify(data, null, 2); })
-                    .catch(() => { pre.textContent = `GET /api/projects/${id} — open raw endpoint to inspect.`; });
+                    .catch(() => { pre.textContent = `GET /api/projects/${id} - open raw endpoint to inspect.`; });
             }
             if (typeof window.__lugataTrack === 'function') window.__lugataTrack('click', { section: 'projects', meta: `inspect:${id}:${willOpen ? 'open' : 'close'}` });
             return false;
@@ -185,7 +185,7 @@ pub fn script() -> &'static str {
             if (!name || !email || !message) return;
 
             if (btn) btn.disabled = true;
-            if (status) status.textContent = 'Mengirim pesan...';
+            if (status) status.textContent = 'Sending message...';
             try {
                 const res = await fetch('/api/contact', {
                     method: 'POST',
@@ -195,13 +195,13 @@ pub fn script() -> &'static str {
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
                 if (form) form.reset();
-                if (status) status.textContent = 'Pesan terkirim ke inbox! Terima kasih — akan segera dibalas.';
+                if (status) status.textContent = 'Message sent to inbox. Thank you, I will reply soon.';
                 if (typeof window.__lugataTrack === 'function') {
                     window.__lugataTrack('click', { section: 'contact', meta: 'contact:submit' });
                 }
             } catch (err) {
                 if (status) {
-                    status.textContent = `Gagal menyimpan (${err?.message || 'error'}). Bisa kirim langsung ke ${targetEmail}.`;
+                    status.textContent = `Could not save message (${err?.message || 'error'}). You can email ${targetEmail} directly.`;
                 }
             } finally {
                 if (btn) btn.disabled = false;
@@ -470,13 +470,13 @@ pub fn script() -> &'static str {
 
         function askPreset(key) {
             const prompts = {
-                banking: 'Ceritakan pengalaman Rust (Proa, Loco, Axum) milik Dauw Bastha.',
-                doc: 'Ceritakan pengalaman Laravel & backend web milik Dauw Bastha.',
-                projects: 'Apa saja proyek unggulan termasuk Bening App di Juara Android 2024?',
-                stack: 'Apa core tech stack dan framework yang dipakai Dauw Bastha?',
-                contact: 'Bagaimana cara menghubungi Dauw Bastha FL?',
-                research: 'Ceritakan penelitian jurnal SPIRIT & kutipan Google Play Academy.',
-                certs: 'Sebutkan semua sertifikat Dauw Bastha beserta link verifikasinya.'
+                banking: 'Tell me about Dauw Bastha Fiastat Lugata experience with Rust (Proa, Loco, Axum) and doc-template-engine.',
+                doc: 'Tell me about Dauw Bastha Fiastat Lugata experience with Laravel, PHP, and backend web systems.',
+                projects: 'What are the flagship projects including doc-template-engine, Bening App (Juara Android 2024), and Mosiga App?',
+                stack: 'What is the core tech stack and frameworks used by Dauw Bastha Fiastat Lugata?',
+                contact: 'How can I contact Dauw Bastha Fiastat Lugata (email, WhatsApp, GitHub, LinkedIn)?',
+                research: 'Tell me about the Journal SPIRIT research paper (DOI 10.53567/spirit.v15i1.279) and Google Play Academy Study Jams quote.',
+                certs: 'List all verified certificates, awards, and credential links earned by Dauw Bastha Fiastat Lugata.'
             };
             const q = prompts[key] || prompts.projects;
             appendAssistantMessage(q, true, []);
